@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Step 1: Input - How LLM Works</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080c18;
+    --card: #111827;
+    --card2: #1f2a44;
+    --border: #2d3b55;
+    --fg: #eaeff8;
+    --muted: #8b9dc3;
+    --accent: #00f3ff;
+    --accent2: #bc13fe;
+    --green: #00ff9d;
+    --blue: #3b82f6;
+    --blue-dim: rgba(59,130,246,0.15);
+    --blue-border: rgba(59,130,246,0.4);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg); color:var(--fg); font-family:'Space Grotesk',sans-serif; height:100vh; overflow:hidden; }
+  .bg-canvas { position:fixed; inset:0; z-index:0; pointer-events:none; }
+  .app { position:relative; z-index:1; height:100vh; display:flex; flex-direction:column; }
+
+  .topbar { display:flex; justify-content:space-between; align-items:center; padding:12px 28px; border-bottom:1px solid var(--border); background:rgba(8,12,24,.92); backdrop-filter:blur(16px); flex-shrink:0; }
+  .topbar-left { display:flex; align-items:center; gap:10px; font-weight:700; font-size:14px; letter-spacing:.5px; }
+  .topbar-left i { color:var(--accent); font-size:16px; }
+  .topbar-right { font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--muted); transition:color .3s; }
+
+  .stage { flex:1; position:relative; overflow:hidden; }
+  .frame { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; padding:20px 40px; pointer-events:none; opacity:0; transform:translateX(60px); transition:opacity .7s cubic-bezier(.22,1,.36,1), transform .7s cubic-bezier(.22,1,.36,1); }
+  .frame.active { pointer-events:auto; opacity:1; transform:translateX(0); }
+  .frame-inner { width:100%; max-width:1200px; display:grid; grid-template-columns:1.3fr 1fr; gap:60px; align-items:center; }
+  .frame-inner.centered { grid-template-columns:1fr; max-width:1060px; }
+
+  .rv { opacity:0; transform:translateY(30px); filter:blur(6px); transition:opacity .8s cubic-bezier(.22,1,.36,1), transform .8s cubic-bezier(.22,1,.36,1), filter .8s cubic-bezier(.22,1,.36,1); }
+  .rv.revealed { opacity:1; transform:translateY(0); filter:blur(0); }
+  .rv-right { transform:translateX(40px) scale(0.95); filter:blur(6px); }
+  .rv-right.revealed { transform:translateX(0) scale(1); filter:blur(0); }
+  .rv-scale { transform:scale(0.85); filter:blur(6px); }
+  .rv-scale.revealed { transform:scale(1); filter:blur(0); }
+
+  .step-tag { display:inline-flex; align-items:center; gap:8px; font-family:'JetBrains Mono',monospace; font-size:12px; letter-spacing:3px; text-transform:uppercase; color:var(--accent); border:1px solid rgba(0,243,255,.3); padding:6px 20px; border-radius:100px; background:rgba(0,243,255,.06); margin-bottom:32px; }
+  h1 { font-size:clamp(40px,7vw,82px); font-weight:800; line-height:0.95; margin-bottom:20px; letter-spacing:-1px; }
+  h1 .grad { background:linear-gradient(135deg,var(--accent),var(--accent2)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+  h2 { font-size:clamp(32px,5vw,56px); font-weight:800; line-height:1; margin-bottom:14px; letter-spacing:-1px; }
+  h2 .grad { background:linear-gradient(135deg,var(--accent),var(--accent2)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+  .subtitle { font-size:clamp(16px,2.2vw,22px); color:var(--muted); max-width:540px; margin-bottom:36px; line-height:1.5; font-weight:400; }
+  
+  .def-box { background:var(--blue-dim); border:1px solid var(--blue-border); border-radius:16px; padding:24px 28px; position:relative; overflow:hidden; backdrop-filter:blur(10px); margin-bottom:36px; }
+  .def-box::before { content:''; position:absolute; top:0; left:0; width:100%; height:3px; background:linear-gradient(90deg,var(--blue),var(--accent2)); }
+  .def-box h3 { font-size:16px; font-weight:700; color:var(--fg); margin-bottom:8px; }
+  .def-box p { font-size:14.5px; color:var(--muted); line-height:1.6; opacity:0.9; }
+  .def-box strong { color:#93c5fd; }
+
+  .examples-label { font-family:'JetBrains Mono',monospace; font-size:12px; letter-spacing:2px; text-transform:uppercase; color:var(--accent2); margin-bottom:16px; font-weight:600; }
+  .examples-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:14px; }
+  .example-card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:18px 20px; transition:transform .3s, border-color .3s, box-shadow .3s; cursor:default; }
+  .example-card:hover { transform:translateY(-3px); border-color:rgba(0,243,255,0.3); box-shadow:0 8px 20px rgba(0,0,0,0.3); }
+  .example-card i { color:var(--accent); font-size:14px; margin-right:8px; opacity:0.7; }
+  .example-card p { font-size:14px; font-weight:600; color:var(--fg); line-height:1.3; }
+
+  .visual-col { display:flex; justify-content:center; align-items:center; position:relative; }
+  .pipeline-container { display:flex; flex-direction:column; align-items:center; gap:0; }
+  .pipe-node { display:flex; align-items:center; gap:16px; width:240px; padding:16px 20px; border-radius:16px; background:var(--card); border:1px solid var(--border); transition:all .4s; position:relative; }
+  .pipe-node.active { border-color:var(--accent); box-shadow:0 0 24px rgba(0,243,255,0.2); background:rgba(0,243,255,0.05); }
+  .pipe-node.future { opacity:0.4; }
+  .pn-icon { width:40px; height:40px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:16px; background:rgba(255,255,255,0.05); color:var(--muted); border:1px solid rgba(255,255,255,0.1); flex-shrink:0; transition:all .4s; }
+  .pipe-node.active .pn-icon { background:rgba(0,243,255,0.15); color:var(--accent); border-color:rgba(0,243,255,0.3); box-shadow:0 0 12px rgba(0,243,255,0.2); }
+  .pn-text h4 { font-size:15px; font-weight:700; color:var(--fg); margin-bottom:2px; transition:color .4s; }
+  .pipe-node.future .pn-text h4 { color:var(--muted); }
+  .pipe-node.active .pn-text h4 { color:var(--accent); }
+  .pn-text p { font-size:11.5px; color:var(--muted); line-height:1.3; opacity:0.7; }
+  .pipe-connector { width:2px; height:28px; background:var(--border); position:relative; overflow:hidden; }
+  .pipe-connector::after { content:''; position:absolute; top:0; left:0; width:100%; height:100%; background:var(--accent); transform:translateY(-100%); }
+  .pipe-connector.active::after { animation:pipeFlow 1.5s ease-in-out infinite; }
+  @keyframes pipeFlow { 0%{transform:translateY(-100%);} 50%{transform:translateY(0%);} 100%{transform:translateY(100%);} }
+  .pipe-connector.future { opacity:0.3; }
+
+  .flow-container { display:flex; flex-direction:column; align-items:center; gap:0; }
+  .flow-row { display:flex; align-items:center; justify-content:center; gap:0; width:100%; flex-wrap:wrap; }
+  .flow-node { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:18px 14px; width:160px; text-align:center; position:relative; transition:transform .35s, border-color .35s, box-shadow .35s; cursor:default; margin:4px; }
+  .flow-node:hover { transform:translateY(-4px); border-color:var(--node-clr); box-shadow:0 8px 30px rgba(0,0,0,0.3); }
+  .fn-icon { width:40px; height:40px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:17px; margin:0 auto 10px; background:var(--node-bg); color:var(--node-clr); border:1px solid var(--node-border); transition:transform .35s, filter .35s; }
+  .flow-node h3 { font-size:13.5px; font-weight:700; margin-bottom:5px; color:var(--fg); line-height:1.2; }
+  .flow-node p { font-size:11.5px; color:var(--muted); line-height:1.4; }
+  .fn-cyan { --node-clr:#00f3ff; --node-bg:rgba(0,243,255,0.1); --node-border:rgba(0,243,255,0.2); }
+  .fn-lblue { --node-clr:#60a5fa; --node-bg:rgba(96,165,250,0.1); --node-border:rgba(96,165,250,0.2); }
+  .fn-indigo { --node-clr:#818cf8; --node-bg:rgba(129,140,248,0.1); --node-border:rgba(129,140,248,0.2); }
+  .fn-purple { --node-clr:#bc13fe; --node-bg:rgba(188,19,254,0.1); --node-border:rgba(188,19,254,0.2); }
+  .fn-green { --node-clr:#00ff9d; --node-bg:rgba(0,255,157,0.1); --node-border:rgba(0,255,157,0.2); }
+  .flow-arrow { color:var(--accent); font-size:16px; margin:0 8px; opacity:0.5; transition:opacity .5s; }
+  .flow-arrow.revealed { opacity:1; animation:arrowPulse 2.5s ease-in-out infinite; }
+  @keyframes arrowPulse { 0%,100%{opacity:0.4; transform:translateX(0);} 50%{opacity:1; transform:translateX(3px);} }
+  .flow-arrow.left.revealed { animation:arrowPulseL 2.5s ease-in-out infinite; }
+  @keyframes arrowPulseL { 0%,100%{opacity:0.4; transform:translateX(0);} 50%{opacity:1; transform:translateX(-3px);} }
+  .flow-arrow.down-arrow { margin:6px 0; font-size:18px; }
+  .flow-arrow.down-arrow.revealed { animation:arrowPulseD 2.5s ease-in-out infinite; }
+  @keyframes arrowPulseD { 0%,100%{opacity:0.4; transform:translateY(0);} 50%{opacity:1; transform:translateY(3px);} }
+
+  .walkthrough-layout { grid-template-columns:1fr 1fr; max-width:1000px; margin:0 auto; gap:50px; align-items:flex-start; }
+  .walkthrough-card { background:var(--card); border:1px solid var(--border); border-radius:18px; overflow:hidden; }
+  .wt-row { padding:18px 24px; border-bottom:1px solid var(--border); display:flex; gap:16px; align-items:flex-start; }
+  .wt-row:last-child { border-bottom:none; }
+  .wt-label { font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:700; color:var(--accent); min-width:110px; flex-shrink:0; padding-top:2px; }
+  .wt-value { font-size:14.5px; color:var(--muted); line-height:1.5; }
+  .wt-value strong { color:var(--fg); }
+
+  .types-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .type-card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:24px 20px; transition:transform .3s, border-color .3s, box-shadow .3s; cursor:default; }
+  .type-card:hover { transform:translateY(-4px); border-color:var(--tp-clr); box-shadow:0 8px 24px rgba(0,0,0,0.3); }
+  .tp-icon { width:40px; height:40px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:16px; margin-bottom:14px; background:var(--tp-bg); color:var(--tp-clr); border:1px solid var(--tp-border); }
+  .type-card h3 { font-size:16px; font-weight:700; margin-bottom:6px; color:var(--fg); }
+  .type-card p { font-size:13px; color:var(--muted); line-height:1.4; }
+  .tp-cyan { --tp-clr:#00f3ff; --tp-bg:rgba(0,243,255,0.1); --tp-border:rgba(0,243,255,0.2); }
+  .tp-blue { --tp-clr:#60a5fa; --tp-bg:rgba(96,165,250,0.1); --tp-border:rgba(96,165,250,0.2); }
+  .tp-purple { --tp-clr:#bc13fe; --tp-bg:rgba(188,19,254,0.1); --tp-border:rgba(188,19,254,0.2); }
+  .tp-green { --tp-clr:#00ff9d; --tp-bg:rgba(0,255,157,0.1); --tp-border:rgba(0,255,157,0.2); }
+
+  .compare-layout { grid-template-columns:1fr 1fr; max-width:1000px; margin:0 auto; gap:30px; align-items:stretch; }
+  .compare-card { background:var(--card); border:1px solid var(--border); border-radius:20px; padding:32px 28px; position:relative; overflow:hidden; transition:transform .4s, border-color .4s, box-shadow .4s; display:flex; flex-direction:column; }
+  .compare-card::before { content:''; position:absolute; top:0; left:0; right:0; height:4px; background:var(--cmp-clr); opacity:0.8; }
+  .compare-card:hover { transform:translateY(-6px); border-color:var(--cmp-clr); box-shadow:0 12px 40px rgba(0,0,0,0.3); }
+  .cmp-header { display:flex; align-items:center; gap:12px; margin-bottom:24px; }
+  .cmp-icon { width:40px; height:40px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:18px; background:var(--cmp-bg); color:var(--cmp-clr); border:1px solid var(--cmp-clr-border); flex-shrink:0; }
+  .cmp-title { font-size:20px; font-weight:700; color:var(--cmp-clr); line-height:1.2; }
+  .cmp-title span { display:block; font-size:12px; font-weight:500; opacity:0.7; margin-top:4px; }
+  .cmp-item { background:rgba(0,0,0,0.2); border-radius:10px; padding:14px 16px; margin-bottom:12px; border-left:3px solid var(--cmp-clr); }
+  .cmp-item:last-child { margin-bottom:0; }
+  .cmp-cat { font-size:13px; font-weight:700; color:var(--fg); margin-bottom:6px; text-transform:uppercase; letter-spacing:0.5px; }
+  .cmp-example { font-family:'JetBrains Mono',monospace; font-size:12.5px; color:var(--muted); line-height:1.4; }
+  .cmp-bad { --cmp-clr:#f43f5e; --cmp-bg:rgba(244,63,94,0.1); --cmp-clr-border:rgba(244,63,94,0.2); }
+  .cmp-good { --cmp-clr:#00ff9d; --cmp-bg:rgba(0,255,157,0.1); --cmp-clr-border:rgba(0,255,157,0.2); }
+
+  /* Frame 5 - Takeaway & Next */
+  .summary-layout { max-width: 1000px; margin: 0 auto; width: 100%; display: flex; flex-direction: column; gap: 32px; }
+  .summary-top { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; align-items: stretch; }
+  .takeaway-card { background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 36px 28px; position: relative; overflow: hidden; border-top: 4px solid var(--green); }
+  .tk-icon { width: 56px; height: 56px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 24px; margin-bottom: 20px; background: rgba(0,255,157,0.1); color: var(--green); border: 1px solid rgba(0,255,157,0.2); }
+  .tk-title { font-family: 'JetBrains Mono',monospace; font-size: 14px; letter-spacing: 2px; text-transform: uppercase; color: var(--green); margin-bottom: 16px; font-weight: 700; }
+  .takeaway-card p { font-size: 15px; color: var(--muted); line-height: 1.6; }
+  .takeaway-card strong { color: var(--fg); }
+
+  .protips-card { background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 36px 28px; position: relative; overflow: hidden; border-left: 4px solid var(--accent); }
+  .pt-title { font-family: 'JetBrains Mono',monospace; font-size: 14px; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); margin-bottom: 20px; font-weight: 700; }
+  .tip-list { list-style: none; display: flex; flex-direction: column; gap: 14px; }
+  .tip-list li { display: flex; gap: 12px; align-items: flex-start; font-size: 14.5px; color: var(--muted); line-height: 1.4; }
+  .tip-list li i { color: var(--accent); margin-top: 3px; flex-shrink: 0; font-size: 13px; }
+  .tip-list li strong { color: var(--fg); }
+
+  .next-up-card { background: linear-gradient(90deg, rgba(17,24,39,0.9), rgba(31,42,68,0.5)); border: 1px solid var(--border); border-radius: 20px; padding: 28px 36px; display: flex; align-items: center; justify-content: space-between; cursor: default; transition: transform .3s, border-color .3s, box-shadow .3s; }
+  .next-up-card:hover { transform: translateY(-4px); border-color: var(--accent2); box-shadow: 0 8px 24px rgba(188,19,254,0.15); }
+  .nu-left { display: flex; align-items: center; gap: 20px; }
+  .nu-icon { width: 52px; height: 52px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 22px; background: rgba(188,19,254,0.1); color: var(--accent2); border: 1px solid rgba(188,19,254,0.2); }
+  .nu-text h3 { font-family: 'JetBrains Mono',monospace; font-size: 14px; letter-spacing: 1px; text-transform: uppercase; color: var(--accent2); margin-bottom: 6px; font-weight: 700; }
+  .nu-text p { font-size: 15px; color: var(--muted); }
+  .nu-arrow { font-size: 24px; color: var(--accent2); opacity: 0.5; animation: arrowPulseR 2s infinite; }
+  @keyframes arrowPulseR { 0%,100%{ transform: translateX(0); opacity:0.5; } 50%{ transform: translateX(6px); opacity:1; } }
+
+  /* Navigation */
+  .nav-bar { position:absolute; bottom:24px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:14px; z-index:10; }
+  .nav-dot { width:10px; height:10px; border-radius:50%; background:var(--border); cursor:pointer; transition:all .35s; border:none; outline:none; padding:0; }
+  .nav-dot.active { background:var(--accent); box-shadow:0 0 12px rgba(0,243,255,0.5); width:28px; border-radius:5px; }
+  .nav-dot:hover:not(.active) { background:var(--muted); }
+  .nav-btn { width:40px; height:40px; border-radius:50%; border:1px solid var(--border); background:rgba(17,24,39,0.8); color:var(--muted); display:flex; align-items:center; justify-content:center; cursor:pointer; transition:all .3s; font-size:14px; backdrop-filter:blur(8px); }
+  .nav-btn:hover { border-color:var(--accent); color:var(--accent); background:rgba(0,243,255,0.08); }
+  .nav-btn:disabled { opacity:0.25; cursor:not-allowed; pointer-events:none; }
+  .nav-btn.playing { border-color:var(--green); color:var(--green); background:rgba(0,255,157,0.1); }
+  .step-counter { position:absolute; bottom:28px; right:36px; font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--muted); z-index:10; letter-spacing:1px; }
+  .step-counter .current { color:var(--accent); font-weight:600; }
+
+  @media(max-width:900px) {
+    .frame-inner { grid-template-columns:1fr; text-align:center; }
+    .visual-col { margin-top:40px; }
+    .subtitle { margin-left:auto; margin-right:auto; }
+    .def-box { text-align:left; }
+    .frame { padding:20px 18px; }
+    .pipeline-container { flex-direction:row; flex-wrap:wrap; justify-content:center; gap:8px; }
+    .pipe-connector { width:28px; height:2px; }
+    .flow-row { flex-direction:column; gap:8px; }
+    .flow-arrow, .flow-arrow.left { display:none; }
+    .flow-node { width:90%; max-width:280px; }
+    .walkthrough-layout, .compare-layout, .summary-top { grid-template-columns:1fr; gap:24px; }
+    .next-up-card { flex-direction: column; text-align: center; gap: 16px; }
+    .nu-left { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+
+<canvas class="bg-canvas" id="bgCanvas"></canvas>
+
+<div class="app">
+  <nav class="topbar" role="navigation">
+    <div class="topbar-left"><i class="fas fa-keyboard"></i><span>HOW LLM WORKS</span></div>
+    <div class="topbar-right" id="topbarStep">STEP 1: INPUT</div>
+  </nav>
+
+  <main class="stage">
+    
+    <!-- FRAME 1: Intro -->
+    <section class="frame active" data-step="0" data-label="STEP 1: INPUT">
+      <div class="frame-inner">
+        <div class="content-col">
+          <div class="step-tag rv" data-rv="0"><span>STEP 01 — INPUT</span></div>
+          <h1 class="rv" data-rv="1">STEP 1 <span class="grad">INPUT</span></h1>
+          <p class="subtitle rv" data-rv="2">Everything starts with the input you give to the LLM.</p>
+          <div class="def-box rv" data-rv="3">
+            <h3>What is Input?</h3>
+            <p>Input is the <strong>prompt or instruction</strong> you provide to the model. Its quality and clarity directly affect the output you receive.</p>
+          </div>
+          <div class="examples-label rv" data-rv="4">Examples of Input</div>
+          <div class="examples-grid">
+            <div class="example-card rv rv-scale" data-rv="5"><p><i class="fas fa-flask"></i> "Explain photosynthesis"</p></div>
+            <div class="example-card rv rv-scale" data-rv="6"><p><i class="fas fa-code"></i> "Write a Python function"</p></div>
+            <div class="example-card rv rv-scale" data-rv="7"><p><i class="fas fa-file-lines"></i> "Summarize this article"</p></div>
+            <div class="example-card rv rv-scale" data-rv="8"><p><i class="fas fa-language"></i> "Translate 'Hello' to French"</p></div>
+          </div>
+        </div>
+        <div class="visual-col rv rv-right" data-rv="9">
+          <div class="pipeline-container">
+            <div class="pipe-node active"><div class="pn-icon"><i class="fas fa-keyboard"></i></div><div class="pn-text"><h4>Input</h4><p>Current Step</p></div></div>
+            <div class="pipe-connector active"></div>
+            <div class="pipe-node future"><div class="pn-icon"><i class="fas fa-puzzle-piece"></i></div><div class="pn-text"><h4>Tokenization</h4><p>Up Next</p></div></div>
+            <div class="pipe-connector future"></div>
+            <div class="pipe-node future"><div class="pn-icon"><i class="fas fa-vector-square"></i></div><div class="pn-text"><h4>Embeddings</h4><p>Up Next</p></div></div>
+            <div class="pipe-connector future"></div>
+            <div class="pipe-node future"><div class="pn-icon"><i class="fas fa-microchip"></i></div><div class="pn-text"><h4>Model</h4><p>Up Next</p></div></div>
+            <div class="pipe-connector future"></div>
+            <div class="pipe-node future"><div class="pn-icon"><i class="fas fa-comment-dots"></i></div><div class="pn-text"><h4>Output</h4><p>Final Step</p></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FRAME 2: Flow -->
+    <section class="frame" data-step="1" data-label="INPUT FLOW">
+      <div class="frame-inner centered">
+        <div style="text-align:center; margin-bottom:40px;">
+          <div class="step-tag rv" data-rv="0"><span>STEP 01 — FLOW</span></div>
+          <h2 class="rv" data-rv="1">HOW INPUT <span class="grad">FLOWS</span></h2>
+          <p class="rv" data-rv="2" style="max-width:600px; margin:0 auto;">The journey from a user prompt to a generated response inside the LLM.</p>
+        </div>
+        <div class="flow-container rv rv-scale" data-rv="3">
+          <div class="flow-row">
+            <div class="flow-node fn-cyan rv" data-rv="4"><div class="fn-icon"><i class="fas fa-user"></i></div><h3>User Prompt</h3><p>Provides text or instruction</p></div>
+            <div class="flow-arrow rv" data-rv="5"><i class="fas fa-chevron-right"></i></div>
+            <div class="flow-node fn-lblue rv" data-rv="6"><div class="fn-icon"><i class="fas fa-robot"></i></div><h3>LLM System</h3><p>Receives the input</p></div>
+            <div class="flow-arrow rv" data-rv="7"><i class="fas fa-chevron-right"></i></div>
+            <div class="flow-node fn-indigo rv" data-rv="8"><div class="fn-icon"><i class="fas fa-puzzle-piece"></i></div><h3>Tokenization</h3><p>Splits text into tokens</p></div>
+          </div>
+          <div style="display:flex; width:100%; justify-content:flex-end; padding-right:180px; height:24px; box-sizing:border-box;">
+            <div class="flow-arrow down-arrow rv" data-rv="9"><i class="fas fa-chevron-down"></i></div>
+          </div>
+          <div class="flow-row">
+            <div class="flow-node fn-green rv" data-rv="12"><div class="fn-icon"><i class="fas fa-comment-dots"></i></div><h3>Final Output</h3><p>Meaningful, relevant reply</p></div>
+            <div class="flow-arrow left rv" data-rv="11"><i class="fas fa-chevron-left"></i></div>
+            <div class="flow-node fn-purple rv" data-rv="10"><div class="fn-icon"><i class="fas fa-brain"></i></div><h3>Processing</h3><p>Model understands & generates</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FRAME 3: Walkthrough & Types -->
+    <section class="frame" data-step="2" data-label="INPUT EXAMPLES">
+      <div class="frame-inner walkthrough-layout">
+        <div>
+          <div class="step-tag rv" data-rv="0"><span>EXAMPLE — WALKTHROUGH</span></div>
+          <div class="walkthrough-card rv" data-rv="1">
+            <div class="wt-row"><div class="wt-label">Input</div><div class="wt-value">"Explain photosynthesis in simple terms."</div></div>
+            <div class="wt-row"><div class="wt-label">Goal</div><div class="wt-value">User needs a <strong>simple explanation</strong> of photosynthesis</div></div>
+            <div class="wt-row"><div class="wt-label">Model Action</div><div class="wt-value">Understands intent, identifies topic, prepares response</div></div>
+            <div class="wt-row"><div class="wt-label">Outcome</div><div class="wt-value">A <strong>clear and simple</strong> explanation of photosynthesis</div></div>
+          </div>
+        </div>
+        <div>
+          <div class="step-tag rv" data-rv="2"><span>INPUT CAN BE...</span></div>
+          <div class="types-grid">
+            <div class="type-card tp-cyan rv rv-scale" data-rv="3"><div class="tp-icon"><i class="fas fa-compress"></i></div><h3>Short</h3><p>"Hello"</p></div>
+            <div class="type-card tp-blue rv rv-scale" data-rv="4"><div class="tp-icon"><i class="fas fa-align-left"></i></div><h3>Long</h3><p>Paragraphs or documents</p></div>
+            <div class="type-card tp-purple rv rv-scale" data-rv="5"><div class="tp-icon"><i class="fas fa-crosshairs"></i></div><h3>Specific</h3><p>Detailed instructions & constraints</p></div>
+            <div class="type-card tp-green rv rv-scale" data-rv="6"><div class="tp-icon"><i class="fas fa-infinity"></i></div><h3>Open-ended</h3><p>Creative or exploratory questions</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FRAME 4: Good vs Poor Inputs -->
+    <section class="frame" data-step="3" data-label="INPUT QUALITY">
+      <div class="frame-inner compare-layout">
+        <div class="compare-card cmp-good rv rv-scale" data-rv="0">
+          <div class="cmp-header">
+            <div class="cmp-icon"><i class="fas fa-check-circle"></i></div>
+            <div class="cmp-title">Good Inputs <span>(Better Outputs)</span></div>
+          </div>
+          <div class="cmp-item rv" data-rv="1"><div class="cmp-cat">Clear & Specific</div><div class="cmp-example">"Explain photosynthesis in simple terms for a 10-year-old."</div></div>
+          <div class="cmp-item rv" data-rv="2"><div class="cmp-cat">Provide Context</div><div class="cmp-example">"I'm preparing a presentation for beginners, summarize this."</div></div>
+          <div class="cmp-item rv" data-rv="3"><div class="cmp-cat">Well-Structured</div><div class="cmp-example">"List 3 benefits, then explain each briefly."</div></div>
+          <div class="cmp-item rv" data-rv="4"><div class="cmp-cat">One Thing at a Time</div><div class="cmp-example">"Write the introduction paragraph first."</div></div>
+        </div>
+        <div class="compare-card cmp-bad rv rv-scale" data-rv="5">
+          <div class="cmp-header">
+            <div class="cmp-icon"><i class="fas fa-times-circle"></i></div>
+            <div class="cmp-title">Poor Inputs <span>(Weaker Outputs)</span></div>
+          </div>
+          <div class="cmp-item rv" data-rv="6"><div class="cmp-cat">Too Vague</div><div class="cmp-example">"Tell me about it."</div></div>
+          <div class="cmp-item rv" data-rv="7"><div class="cmp-cat">Too Many Things at Once</div><div class="cmp-example">"Explain photosynthesis, write a poem, and translate to French."</div></div>
+          <div class="cmp-item rv" data-rv="8"><div class="cmp-cat">Missing Context</div><div class="cmp-example">"Summarize this." (No text provided)</div></div>
+          <div class="cmp-item rv" data-rv="9"><div class="cmp-cat">Unclear or Ambiguous</div><div class="cmp-example">"Make it better."</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FRAME 5: Takeaway & Next Up -->
+    <section class="frame" data-step="4" data-label="TAKEAWAY & NEXT">
+      <div class="frame-inner centered">
+        <div class="summary-layout">
+          
+          <div class="summary-top">
+            <!-- Key Takeaway -->
+            <div class="takeaway-card rv" data-rv="0">
+              <div class="tk-icon"><i class="fas fa-lightbulb"></i></div>
+              <div class="tk-title">Key Takeaway</div>
+              <p>Input is the <strong>foundation</strong> of the LLM process. <strong>Clear, specific inputs</strong> help the model understand your intent and produce high-quality responses.</p>
+            </div>
+
+            <!-- Pro Tips -->
+            <div class="protips-card rv" data-rv="1">
+              <div class="pt-title">Pro Tips for Better Inputs</div>
+              <ul class="tip-list">
+                <li><i class="fas fa-check"></i> <span><strong>Be specific</strong> about what you want</span></li>
+                <li><i class="fas fa-check"></i> <span><strong>Provide relevant context</strong> or background</span></li>
+                <li><i class="fas fa-check"></i> <span><strong>Define the format</strong> you expect (list, paragraph, code)</span></li>
+                <li><i class="fas fa-check"></i> <span><strong>Use examples</strong> if possible to illustrate your goal</span></li>
+                <li><i class="fas fa-check"></i> <span><strong>Iterate and refine</strong> your prompt based on results</span></li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Next Up -->
+          <div class="next-up-card rv" data-rv="2">
+            <div class="nu-left">
+              <div class="nu-icon"><i class="fas fa-rocket"></i></div>
+              <div class="nu-text">
+                <h3>Next Up: Step 2 — Tokenization</h3>
+                <p>How the text you input gets broken down into tokens the model can process.</p>
+              </div>
+            </div>
+            <div class="nu-arrow"><i class="fas fa-arrow-right"></i></div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <div class="nav-bar">
+    <button class="nav-btn" id="navPrev" disabled aria-label="Previous step"><i class="fas fa-chevron-left"></i></button>
+    <button class="nav-btn" id="playBtn" aria-label="Play presentation"><i class="fas fa-play"></i></button>
+    <button class="nav-btn" id="navNext" aria-label="Next step"><i class="fas fa-chevron-right"></i></button>
+    <div style="width:10px;"></div>
+    <button class="nav-dot active" data-goto="0" aria-label="Go to step 1"></button>
+    <button class="nav-dot" data-goto="1" aria-label="Go to step 2"></button>
+    <button class="nav-dot" data-goto="2" aria-label="Go to step 3"></button>
+    <button class="nav-dot" data-goto="3" aria-label="Go to step 4"></button>
+    <button class="nav-dot" data-goto="4" aria-label="Go to step 5"></button>
+  </div>
+
+  <div class="step-counter"><span class="current" id="counterCurrent">01</span> / <span id="counterTotal">05</span></div>
+
+</div>
+
+<script>
+// Background Canvas Animation
+(function() {
+  const c = document.getElementById('bgCanvas');
+  const ctx = c.getContext('2d');
+  let w, h, d = [];
+  
+  function resize() {
+    w = c.width = innerWidth;
+    h = c.height = innerHeight;
+  }
+  resize(); 
+  addEventListener('resize', resize);
+  
+  for(let i = 0; i < 60; i++) {
+    d.push({ 
+      x: Math.random() * 2e3, 
+      y: Math.random() * 2e3, 
+      r: Math.random() * 1.5 + 0.3, 
+      vx: (Math.random() - 0.5) * 0.15, 
+      vy: (Math.random() - 0.5) * 0.15, 
+      a: Math.random() * 0.08 + 0.01 
+    });
+  }
+  
+  function draw() {
+    ctx.clearRect(0, 0, w, h);
+    d.forEach(p => {
+      p.x += p.vx; 
+      p.y += p.vy;
+      if(p.x < 0) p.x = w; 
+      if(p.x > w) p.x = 0;
+      if(p.y < 0) p.y = h; 
+      if(p.y > h) p.y = 0;
+      ctx.beginPath(); 
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(0,243,255,${p.a})`; 
+      ctx.fill();
+    });
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+// Slide & Reveal Controller
+const frames = document.querySelectorAll('.frame');
+const dots = document.querySelectorAll('.nav-dot');
+const prevBtn = document.getElementById('navPrev');
+const nextBtn = document.getElementById('navNext');
+const playBtn = document.getElementById('playBtn');
+const topbarStep = document.getElementById('topbarStep');
+const counterCurrent = document.getElementById('counterCurrent');
+const counterTotal = document.getElementById('counterTotal');
+
+let currentStep = 0;
+const totalSteps = frames.length;
+let transitioning = false;
+let playInterval = null;
+
+counterTotal.textContent = String(totalSteps).padStart(2, '0');
+
+function goToStep(index, revealAll = false) {
+  if (transitioning || index === currentStep || index < 0 || index >= totalSteps) return;
+  transitioning = true;
+  stopPlay();
+
+  const oldFrame = frames[currentStep];
+  const newFrame = frames[index];
+  const goingForward = index > currentStep;
+
+  oldFrame.querySelectorAll('.rv.revealed').forEach(el => el.classList.remove('revealed'));
+  oldFrame.classList.remove('active');
+
+  newFrame.style.transition = 'none';
+  newFrame.style.opacity = '0';
+  newFrame.style.transform = goingForward ? 'translateX(80px)' : 'translateX(-80px)';
+  void newFrame.offsetHeight;
+
+  newFrame.style.transition = '';
+  newFrame.style.opacity = '';
+  newFrame.style.transform = '';
+  newFrame.classList.add('active');
+
+  if (revealAll || !goingForward) {
+    setTimeout(() => {
+      newFrame.querySelectorAll('.rv').forEach(el => el.classList.add('revealed'));
+      transitioning = false;
+    }, 400);
+  } else {
+    setTimeout(() => {
+      revealNext();
+      transitioning = false;
+    }, 400);
+  }
+
+  currentStep = index;
+  updateNav();
+}
+
+function revealNext() {
+  const frame = frames[currentStep];
+  const rvEls = Array.from(frame.querySelectorAll('.rv:not(.revealed)'));
+  rvEls.sort((a, b) => parseInt(a.dataset.rv || 0) - parseInt(b.dataset.rv || 0));
+
+  if (rvEls.length > 0) {
+    rvEls[0].classList.add('revealed');
+    return true;
+  } else {
+    if (currentStep < totalSteps - 1) {
+      goToStep(currentStep + 1);
+      return true;
+    } else {
+      stopPlay();
+      return false;
+    }
+  }
+}
+
+function updateNav() {
+  dots.forEach((d, i) => d.classList.toggle('active', i === currentStep));
+  prevBtn.disabled = currentStep === 0;
+  nextBtn.disabled = currentStep === totalSteps - 1 && frames[currentStep].querySelectorAll('.rv:not(.revealed)').length === 0;
+  topbarStep.textContent = frames[currentStep].dataset.label || '';
+  counterCurrent.textContent = String(currentStep + 1).padStart(2, '0');
+}
+
+function togglePlay() {
+  if (playInterval) {
+    stopPlay();
+  } else {
+    playBtn.classList.add('playing');
+    playBtn.innerHTML = '<i class="fas fa-pause"></i>';
+    playInterval = setInterval(() => {
+      const hasMore = revealNext();
+      if (!hasMore) stopPlay();
+    }, 900);
+  }
+}
+
+function stopPlay() {
+  if (playInterval) {
+    clearInterval(playInterval);
+    playInterval = null;
+  }
+  playBtn.classList.remove('playing');
+  playBtn.innerHTML = '<i class="fas fa-play"></i>';
+}
+
+nextBtn.addEventListener('click', () => {
+  stopPlay();
+  revealNext();
+  updateNav();
+});
+
+prevBtn.addEventListener('click', () => {
+  stopPlay();
+  goToStep(currentStep - 1);
+});
+
+playBtn.addEventListener('click', togglePlay);
+
+dots.forEach(d => d.addEventListener('click', () => {
+  stopPlay();
+  const target = parseInt(d.dataset.goto);
+  goToStep(target, target < currentStep);
+}));
+
+addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { stopPlay(); revealNext(); updateNav(); }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { stopPlay(); goToStep(currentStep - 1); }
+  if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+});
+
+window.addEventListener('load', () => {
+  setTimeout(() => revealNext(), 300);
+});
+</script>
+
+</body>
+</html>

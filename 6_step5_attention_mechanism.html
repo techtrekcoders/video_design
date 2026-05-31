@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Step 5: Attention Mechanism - How LLM Works</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+<style>
+:root{
+  --bg:#070b14;--card:#0f1629;--card2:#172040;--border:#253256;
+  --fg:#e8edf8;--muted:#8899bb;
+  --accent:#00e5ff;--accent-dim:rgba(0,229,255,.1);--accent-border:rgba(0,229,255,.25);
+  --accent2:#bc13fe;--accent2-dim:rgba(188,19,254,.1);--accent2-border:rgba(188,19,254,.25);
+  --green:#00ff9d;--green-dim:rgba(0,255,157,.08);--green-border:rgba(0,255,157,.2);
+  --orange:#ff8a00;--orange-dim:rgba(255,138,0,.08);--orange-border:rgba(255,138,0,.2);
+  --pink:#f472b6;--pink-dim:rgba(244,114,182,.08);--pink-border:rgba(244,114,182,.2);
+  --amber:#fbbf24;--amber-dim:rgba(251,191,36,.08);--amber-border:rgba(251,191,36,.2);
+  --red:#ff4d6a;--red-dim:rgba(255,77,106,.08);--red-border:rgba(255,77,106,.2);
+  --step-future:#3a4a6b;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--fg);font-family:'Space Grotesk',sans-serif}
+.bg-canvas{position:fixed;inset:0;z-index:0;pointer-events:none}
+.app{position:relative;z-index:1;height:100vh;display:flex;flex-direction:column}
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:14px 32px;border-bottom:1px solid var(--border);background:rgba(7,11,20,.92);backdrop-filter:blur(20px);flex-shrink:0;z-index:5}
+.topbar-left{display:flex;align-items:center;gap:10px;font-weight:700;font-size:13px;letter-spacing:1.5px;text-transform:uppercase}
+.topbar-left i{color:var(--accent);font-size:15px}
+.topbar-right{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);letter-spacing:1px;transition:color .3s}
+.stage{flex:1;position:relative;overflow:hidden}
+.frame{position:absolute;inset:0;display:flex;justify-content:center;align-items:flex-start;pointer-events:none;opacity:0;transform:translateX(60px);transition:opacity .65s cubic-bezier(.22,1,.36,1),transform .65s cubic-bezier(.22,1,.36,1);overflow-y:auto;overflow-x:hidden}
+.frame.active{pointer-events:auto;opacity:1;transform:translateX(0)}
+.frame-inner{width:100%;max-width:1100px;padding:36px 40px 80px;display:flex;flex-direction:column;gap:30px;align-items:center}
+.rv{opacity:0;transform:translateY(24px);filter:blur(4px);transition:opacity .8s cubic-bezier(.22,1,.36,1),transform .8s cubic-bezier(.22,1,.36,1),filter .8s cubic-bezier(.22,1,.36,1)}
+.rv.revealed{opacity:1;transform:translateY(0);filter:blur(0)}
+.rv-scale{transform:scale(.92);filter:blur(4px)}.rv-scale.revealed{transform:scale(1);filter:blur(0)}
+.rv-right{transform:translateX(36px);filter:blur(4px)}.rv-right.revealed{transform:translateX(0);filter:blur(0)}
+.step-badge{display:inline-flex;align-items:center;gap:8px;font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--accent);border:1px solid var(--accent-border);padding:6px 18px;border-radius:100px;background:var(--accent-dim);margin-bottom:22px}
+.step-badge i{font-size:10px}
+.sec-title{text-align:center;margin-bottom:0}
+.sec-title h2{font-size:clamp(28px,4vw,48px);font-weight:800;line-height:1;letter-spacing:-1px;margin-bottom:10px}
+.sec-title h2 .grad{background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.sec-title p{font-size:15px;color:var(--muted);line-height:1.5;max-width:640px;margin:0 auto}
+.hero{width:100%;display:flex;flex-direction:column;align-items:center;text-align:center}
+.hero-title{font-size:clamp(44px,6.5vw,80px);font-weight:800;line-height:.9;margin-bottom:16px;letter-spacing:-2.5px}
+.hero-title .grad{background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.hero-subtitle{font-size:clamp(17px,2.2vw,22px);color:var(--accent);font-weight:600;margin-bottom:22px;line-height:1.3}
+.hero-desc{font-size:15.5px;color:var(--muted);line-height:1.65;max-width:680px}.hero-desc strong{color:var(--fg)}
+.step5-layout{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
+.s5-left,.s5-right{display:flex;flex-direction:column;gap:20px}
+.info-card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:26px 22px;position:relative;overflow:hidden;transition:transform .4s,border-color .4s,box-shadow .4s;display:flex;flex-direction:column}
+.info-card:hover{transform:translateY(-4px);box-shadow:0 14px 36px rgba(0,0,0,.3)}
+.info-card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px}
+.ic-header{display:flex;align-items:center;gap:14px;margin-bottom:16px}
+.ic-icon{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
+.ic-title{font-size:18px;font-weight:700;color:var(--fg)}
+.ic-label{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;font-weight:600;margin-top:2px}
+.ic-desc{font-size:13.5px;color:var(--muted);line-height:1.55;margin-bottom:16px}.ic-desc strong{color:var(--fg)}
+.card-selfattn{border-color:rgba(0,229,255,.12)}.card-selfattn:hover{border-color:rgba(0,229,255,.3)}
+.card-selfattn::before{background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.card-selfattn .ic-icon{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.card-selfattn .ic-label{color:var(--accent)}
+.card-what{border-color:rgba(188,19,254,.12)}.card-what:hover{border-color:rgba(188,19,254,.3)}
+.card-what::before{background:linear-gradient(90deg,var(--accent2),var(--pink))}
+.card-what .ic-icon{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.card-what .ic-label{color:var(--accent2)}
+.card-why{border-color:rgba(251,191,36,.12)}.card-why:hover{border-color:rgba(251,191,36,.3)}
+.card-why::before{background:linear-gradient(90deg,var(--amber),var(--orange))}
+.card-why .ic-icon{background:var(--amber-dim);color:var(--amber);border:1px solid var(--amber-border)}
+.card-why .ic-label{color:var(--amber)}
+.card-analogy{border-color:rgba(0,255,157,.12)}.card-analogy:hover{border-color:rgba(0,255,157,.3)}
+.card-analogy::before{background:linear-gradient(90deg,var(--green),var(--accent))}
+.card-analogy .ic-icon{background:var(--green-dim);color:var(--green);border:1px solid var(--green-border)}
+.card-analogy .ic-label{color:var(--green)}
+.attn-visual{padding:16px;background:rgba(0,0,0,.2);border-radius:12px;border:1px solid var(--border)}
+.av-row{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-family:'JetBrains Mono',monospace;font-size:11px}
+.av-row:last-child{margin-bottom:0}
+.av-token{min-width:70px;font-weight:700;color:var(--accent2)}
+.av-bar-track{flex:1;height:10px;background:rgba(0,0,0,.3);border-radius:5px;overflow:hidden}
+.av-bar{height:100%;border-radius:5px;background:linear-gradient(90deg,var(--accent2),var(--pink))}
+.av-score{min-width:35px;text-align:right;color:var(--muted);font-size:10px}
+.why-list{list-style:none;display:flex;flex-direction:column;gap:12px}
+.why-list li{display:flex;gap:12px;align-items:flex-start;font-size:13px;color:var(--muted);line-height:1.45}
+.why-num{width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;flex-shrink:0;margin-top:1px;background:var(--amber-dim);color:var(--amber);border:1px solid rgba(251,191,36,.2)}
+.why-list li strong{color:var(--fg)}
+.analogy-content{display:flex;gap:16px;align-items:center}
+.analogy-icon-large{width:60px;height:60px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:24px;background:var(--green-dim);color:var(--green);border:1px solid var(--green-border);flex-shrink:0}
+.analogy-text{font-size:13px;color:var(--muted);line-height:1.5}.analogy-text strong{color:var(--fg)}
+.card-journey{border-color:rgba(0,229,255,.08)}.card-journey:hover{border-color:rgba(0,229,255,.2)}
+.card-journey::before{background:linear-gradient(90deg,var(--step-future),var(--accent))}
+.card-journey .ic-icon{background:rgba(0,229,255,.05);color:var(--accent);border:1px solid rgba(0,229,255,.15)}
+.card-journey .ic-label{color:var(--accent)}
+.journey-track{display:flex;flex-direction:column;gap:0}
+.jt-step{display:flex;align-items:center;gap:12px;padding:8px 0;position:relative}
+.jt-rail{display:flex;flex-direction:column;align-items:center;width:28px;flex-shrink:0}
+.jt-dot{width:12px;height:12px;border-radius:50%;border:2px solid var(--border);background:var(--card2);z-index:2}
+.jt-line{width:2px;height:20px;background:var(--border)}
+.jt-done .jt-dot{background:var(--green);border-color:var(--green);box-shadow:0 0 8px rgba(0,255,157,.3)}
+.jt-done .jt-line{background:rgba(0,255,157,.25)}
+.jt-current .jt-dot{background:var(--accent);border-color:var(--accent);box-shadow:0 0 14px rgba(0,229,255,.5);width:14px;height:14px;animation:dotPulse 2.5s ease-in-out infinite}
+@keyframes dotPulse{0%,100%{box-shadow:0 0 12px rgba(0,229,255,.4)}50%{box-shadow:0 0 22px rgba(0,229,255,.7)}}
+.jt-future .jt-dot{opacity:.4}
+.jt-content{flex:1;display:flex;justify-content:space-between;align-items:center}
+.jt-title{font-size:12px;font-weight:600;color:var(--muted)}
+.jt-done .jt-title{color:var(--green)}
+.jt-current .jt-title{color:var(--accent);font-weight:700}
+.jt-future .jt-title{color:var(--step-future);opacity:.5}
+.jt-step-num{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--step-future);opacity:.4;font-weight:600}
+.jt-current .jt-step-num{color:var(--accent);opacity:1}
+.jt-done .jt-step-num{color:var(--green);opacity:.6}
+.jt-current-bg{position:absolute;left:0;right:0;top:0;bottom:0;background:var(--accent-dim);border-radius:8px;opacity:.3;z-index:0}
+.process-layout{width:100%;display:flex;flex-direction:column;gap:24px}
+.process-steps{width:100%;display:flex;flex-direction:column;gap:0}
+.ps-step{display:flex;gap:16px;align-items:stretch}
+.ps-rail{display:flex;flex-direction:column;align-items:center;width:48px;flex-shrink:0}
+.ps-node{width:48px;height:48px;border-radius:13px;display:flex;align-items:center;justify-content:center;font-size:16px;z-index:2;flex-shrink:0}
+.ps-line{width:2px;flex:1;min-height:8px;background:var(--border);border-radius:1px}
+.ps-body{flex:1;min-width:0;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:18px 20px;position:relative;overflow:hidden;transition:border-color .4s,box-shadow .4s}
+.ps-body::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.ps-step:hover .ps-body{box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.ps-header{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.ps-num{font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;width:22px;height:22px;border-radius:5px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.ps-title{font-size:15px;font-weight:700;color:var(--fg)}
+.ps-subtitle{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;margin-top:1px}
+.ps-desc{font-size:12.5px;color:var(--muted);line-height:1.5;margin-bottom:12px}.ps-desc strong{color:var(--fg)}
+.ps-1 .ps-node{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}.ps-1 .ps-body{border-color:rgba(0,229,255,.1)}.ps-1:hover .ps-body{border-color:rgba(0,229,255,.25)}.ps-1 .ps-body::before{background:var(--accent)}.ps-1 .ps-num{background:var(--accent-dim);color:var(--accent);border:1px solid rgba(0,229,255,.2)}.ps-1 .ps-subtitle{color:var(--accent)}
+.ps-2 .ps-node{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}.ps-2 .ps-body{border-color:rgba(188,19,254,.1)}.ps-2:hover .ps-body{border-color:rgba(188,19,254,.25)}.ps-2 .ps-body::before{background:var(--accent2)}.ps-2 .ps-num{background:var(--accent2-dim);color:var(--accent2);border:1px solid rgba(188,19,254,.2)}.ps-2 .ps-subtitle{color:var(--accent2)}
+.ps-3 .ps-node{background:var(--pink-dim);color:var(--pink);border:1px solid var(--pink-border)}.ps-3 .ps-body{border-color:rgba(244,114,182,.1)}.ps-3:hover .ps-body{border-color:rgba(244,114,182,.25)}.ps-3 .ps-body::before{background:var(--pink)}.ps-3 .ps-num{background:var(--pink-dim);color:var(--pink);border:1px solid rgba(244,114,182,.2)}.ps-3 .ps-subtitle{color:var(--pink)}
+.ps-4 .ps-node{background:var(--amber-dim);color:var(--amber);border:1px solid var(--amber-border)}.ps-4 .ps-body{border-color:rgba(251,191,36,.1)}.ps-4:hover .ps-body{border-color:rgba(251,191,36,.25)}.ps-4 .ps-body::before{background:var(--amber)}.ps-4 .ps-num{background:var(--amber-dim);color:var(--amber);border:1px solid rgba(251,191,36,.2)}.ps-4 .ps-subtitle{color:var(--amber)}
+.ps-5 .ps-node{background:var(--green-dim);color:var(--green);border:1px solid var(--green-border)}.ps-5 .ps-body{border-color:rgba(0,255,157,.1)}.ps-5:hover .ps-body{border-color:rgba(0,255,157,.25)}.ps-5 .ps-body::before{background:var(--green)}.ps-5 .ps-num{background:var(--green-dim);color:var(--green);border:1px solid rgba(0,255,157,.2)}.ps-5 .ps-subtitle{color:var(--green)}
+.ps-chips{display:flex;gap:5px;flex-wrap:wrap}
+.ps-chip{padding:4px 8px;border-radius:5px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:600;border:1px solid}
+.ps-1 .ps-chip{background:var(--accent-dim);color:var(--accent);border-color:rgba(0,229,255,.2)}
+.qkv-row{display:flex;gap:8px;flex-wrap:wrap}
+.qkv-box{padding:6px 12px;border-radius:8px;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;display:flex;align-items:center;gap:6px}
+.qkv-q{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.qkv-k{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.qkv-v{background:var(--pink-dim);color:var(--pink);border:1px solid var(--pink-border)}
+.ps-formula{padding:10px 14px;background:rgba(0,0,0,.2);border-radius:8px;border:1px solid var(--border);font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--fg);margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pf-accent{color:var(--accent)}.pf-accent2{color:var(--accent2)}.pf-pink{color:var(--pink)}.pf-amber{color:var(--amber)}.pf-green{color:var(--green)}.pf-red{color:var(--red)}
+.pf-op{color:var(--muted);opacity:.5}
+.sg-cell{aspect-ratio:1.4;border-radius:4px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;transition:transform .3s}.sg-cell:hover{transform:scale(1.1)}
+.sg-header{font-size:8px;color:var(--muted);font-weight:400}
+.sm-cell{padding:4px 8px;border-radius:5px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:600;text-align:center;min-width:44px}
+.ws-row{display:flex;gap:4px;align-items:center;font-family:'JetBrains Mono',monospace;font-size:10px}
+.ws-token{min-width:56px;font-weight:700}
+.process-summary{width:100%;display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px}
+.psum{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px 16px;position:relative;overflow:hidden;transition:transform .4s,box-shadow .4s}
+.psum:hover{transform:translateY(-3px);box-shadow:0 10px 28px rgba(0,0,0,.25)}
+.psum::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.psum-1::before{background:var(--accent)}.psum-1:hover{border-color:rgba(0,229,255,.25)}
+.psum-2::before{background:var(--accent2)}.psum-2:hover{border-color:rgba(188,19,254,.25)}
+.psum-3::before{background:var(--green)}.psum-3:hover{border-color:rgba(0,255,157,.25)}
+.psum-icon{width:36px;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:14px;margin-bottom:10px}
+.psi-1{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.psi-2{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.psi-3{background:var(--green-dim);color:var(--green);border:1px solid var(--green-border)}
+.psum h4{font-size:13px;font-weight:700;color:var(--fg);margin-bottom:6px}
+.psum p{font-size:12px;color:var(--muted);line-height:1.45}.psum p strong{color:var(--fg)}
+.example-layout{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
+.ex-left,.ex-right{display:flex;flex-direction:column;gap:20px}
+.ex-card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:26px 24px;position:relative;overflow:hidden;transition:transform .4s,border-color .4s,box-shadow .4s}
+.ex-card:hover{transform:translateY(-4px);box-shadow:0 14px 36px rgba(0,0,0,.3)}
+.ex-card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px}
+.card-sentence{border-color:rgba(0,229,255,.12)}.card-sentence:hover{border-color:rgba(0,229,255,.3)}
+.card-sentence::before{background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.sentence-display{padding:20px 24px;background:rgba(0,0,0,.2);border-radius:14px;border:1px solid var(--border);text-align:center;margin-bottom:16px}
+.sd-text{font-size:20px;font-weight:600;line-height:1.6;letter-spacing:-.3px}
+.sd-word{display:inline;padding:2px 0;transition:all .3s;border-radius:4px}
+.sd-focus{color:var(--accent);background:var(--accent-dim);padding:2px 8px;border:1px solid var(--accent-border);font-weight:800;animation:focusPulse 2.5s ease-in-out infinite}
+@keyframes focusPulse{0%,100%{box-shadow:0 0 12px rgba(0,229,255,.2)}50%{box-shadow:0 0 24px rgba(0,229,255,.4)}}
+.sd-highlight{color:var(--amber);background:var(--amber-dim);padding:2px 6px;border:1px solid var(--amber-border)}
+.sd-dim{color:var(--muted)}
+.sd-period{color:var(--muted);opacity:.5}
+.card-question{border-color:rgba(188,19,254,.12)}.card-question:hover{border-color:rgba(188,19,254,.3)}
+.card-question::before{background:linear-gradient(90deg,var(--accent2),var(--pink))}
+.eq-icon{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
+.eqi-question{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.eqi-bar{background:var(--amber-dim);color:var(--amber);border:1px solid var(--amber-border)}
+.eqi-result{background:var(--green-dim);color:var(--green);border:1px solid var(--green-border)}
+.eq-header{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.eq-title{font-size:16px;font-weight:700;color:var(--fg)}
+.eq-desc{font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:14px}.eq-desc strong{color:var(--fg)}
+.key-words{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.kw{padding:8px 16px;border-radius:10px;font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:700;border:1px solid;transition:transform .3s;cursor:default}
+.kw:hover{transform:translateY(-2px)}
+.kw-plants{background:rgba(251,191,36,.1);color:var(--amber);border-color:rgba(251,191,36,.3);box-shadow:0 0 12px rgba(251,191,36,.1)}
+.kw-sunlight{background:rgba(251,191,36,.07);color:var(--amber);border-color:rgba(251,191,36,.2)}
+.kw-energy{background:rgba(251,191,36,.05);color:var(--amber);border-color:rgba(251,191,36,.15)}
+.kw-them{background:rgba(0,229,255,.05);color:var(--accent);border-color:rgba(0,229,255,.15)}
+.kw-label{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.card-result{border-color:rgba(0,255,157,.12)}.card-result:hover{border-color:rgba(0,255,157,.3)}
+.card-result::before{background:linear-gradient(90deg,var(--green),var(--accent))}
+.result-box{display:flex;align-items:center;gap:16px;padding:18px 20px;background:rgba(0,0,0,.15);border-radius:14px;border:1px solid rgba(0,255,157,.1)}
+.rb-icon{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;background:var(--green-dim);color:var(--green);border:1px solid var(--green-border);flex-shrink:0;animation:resultGlow 2.5s ease-in-out infinite}
+@keyframes resultGlow{0%,100%{box-shadow:0 0 12px rgba(0,255,157,.15)}50%{box-shadow:0 0 24px rgba(0,255,157,.3)}}
+.rb-text{font-size:14px;color:var(--muted);line-height:1.5}.rb-text strong{color:var(--green)}
+.chart-card{border-color:rgba(251,191,36,.1)}.chart-card:hover{border-color:rgba(251,191,36,.2)}
+.chart-card::before{background:linear-gradient(90deg,var(--amber),var(--orange))}
+.chart-title{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+.chart-title-icon{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;background:var(--amber-dim);color:var(--amber);border:1px solid var(--amber-border)}
+.chart-title-text{font-size:16px;font-weight:700;color:var(--fg)}
+.chart-subtitle{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;color:var(--amber);margin-top:2px}
+.bar-chart{display:flex;flex-direction:column;gap:10px}
+.bc-row{display:flex;align-items:center;gap:10px}
+.bc-label{min-width:80px;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;text-align:right}
+.bc-track{flex:1;height:20px;background:rgba(0,0,0,.3);border-radius:6px;overflow:hidden;position:relative}
+.bc-bar{height:100%;border-radius:6px;position:relative;transition:width 1.2s cubic-bezier(.22,1,.36,1);overflow:hidden}
+.bc-bar::after{content:'';position:absolute;top:0;left:-100%;width:100%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.1),transparent);animation:barShimmer 2.5s ease-in-out infinite}
+@keyframes barShimmer{0%{left:-100%}100%{left:100%}}
+.bc-value{min-width:40px;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;text-align:left}
+.bc-bar-high{background:linear-gradient(90deg,var(--amber),var(--orange))}
+.bc-bar-mid{background:linear-gradient(90deg,rgba(251,191,36,.5),rgba(255,138,0,.4))}
+.bc-bar-low{background:linear-gradient(90deg,rgba(251,191,36,.2),rgba(255,138,0,.15))}
+.bc-label-high{color:var(--amber)}
+.bc-label-mid{color:var(--muted)}
+.bc-label-low{color:var(--step-future)}
+.bc-value-high{color:var(--amber)}
+.bc-value-mid{color:var(--muted)}
+.bc-value-low{color:var(--step-future)}
+.chart-note{font-size:11px;color:var(--muted);line-height:1.5;margin-top:14px;opacity:.6}.chart-note strong{color:var(--fg)}
+.types-layout{width:100%;display:flex;flex-direction:column;gap:24px}
+.types-grid{width:100%;display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px}
+.type-card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:24px 20px;position:relative;overflow:hidden;transition:transform .4s,border-color .4s,box-shadow .4s;display:flex;flex-direction:column}
+.type-card:hover{transform:translateY(-5px);box-shadow:0 16px 40px rgba(0,0,0,.35)}
+.type-card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px}
+.tc-self{border-color:rgba(0,229,255,.12)}.tc-self:hover{border-color:rgba(0,229,255,.3)}
+.tc-self::before{background:linear-gradient(90deg,var(--accent),rgba(0,229,255,.3))}
+.tc-masked{border-color:rgba(251,191,36,.12)}.tc-masked:hover{border-color:rgba(251,191,36,.3)}
+.tc-masked::before{background:linear-gradient(90deg,var(--amber),rgba(251,191,36,.3))}
+.tc-cross{border-color:rgba(188,19,254,.12)}.tc-cross:hover{border-color:rgba(188,19,254,.3)}
+.tc-cross::before{background:linear-gradient(90deg,var(--accent2),rgba(188,19,254,.3))}
+.tc-icon-wrap{width:56px;height:56px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:22px;margin-bottom:16px;position:relative}
+.tci-self{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.tci-masked{background:var(--amber-dim);color:var(--amber);border:1px solid var(--amber-border)}
+.tci-cross{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.tc-badge{display:inline-flex;align-items:center;gap:5px;font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;font-weight:600;padding:4px 10px;border-radius:5px;margin-bottom:10px}
+.tcb-self{background:var(--accent-dim);color:var(--accent);border:1px solid rgba(0,229,255,.15)}
+.tcb-masked{background:var(--amber-dim);color:var(--amber);border:1px solid rgba(251,191,36,.15)}
+.tcb-cross{background:var(--accent2-dim);color:var(--accent2);border:1px solid rgba(188,19,254,.15)}
+.tc-title{font-size:17px;font-weight:700;color:var(--fg);margin-bottom:4px}
+.tc-subtitle{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:12px}
+.tc-self .tc-subtitle{color:var(--accent)}
+.tc-masked .tc-subtitle{color:var(--amber)}
+.tc-cross .tc-subtitle{color:var(--accent2)}
+.tc-desc{font-size:12.5px;color:var(--muted);line-height:1.5;margin-bottom:14px}.tc-desc strong{color:var(--fg)}
+.tc-visual{padding:14px;background:rgba(0,0,0,.2);border-radius:10px;border:1px solid var(--border);margin-bottom:12px}
+.mv-label{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted);margin-bottom:8px;letter-spacing:1px;text-transform:uppercase}
+.mv-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:2px}
+.mv-cell{aspect-ratio:1.2;border-radius:3px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:8px;font-weight:700;transition:transform .3s}
+.mv-cell:hover{transform:scale(1.12)}
+.mv-cell-full{background:rgba(0,229,255,.3);color:rgba(255,255,255,.8)}
+.mv-cell-med{background:rgba(0,229,255,.15);color:rgba(255,255,255,.4)}
+.mv-cell-low{background:rgba(0,229,255,.06);color:rgba(255,255,255,.2)}
+.mv-cell-masked{background:rgba(255,255,255,.02);color:rgba(255,255,255,.08);position:relative}
+.mv-cell-masked::after{content:'';position:absolute;inset:2px;border-radius:1px;background:repeating-linear-gradient(45deg,transparent,transparent 2px,rgba(255,255,255,.03) 2px,rgba(255,255,255,.03) 4px)}
+.mv-cell-cross-src{background:rgba(188,19,254,.25);color:rgba(255,255,255,.6)}
+.mv-cell-cross-tgt{background:rgba(188,19,254,.08);color:rgba(255,255,255,.2)}
+.mv-cell-cross-empty{background:rgba(255,255,255,.01);color:rgba(255,255,255,.05)}
+.tc-use{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:600;border:1px solid;margin-top:auto}
+.tcu-self{background:var(--accent-dim);color:var(--accent);border-color:rgba(0,229,255,.15)}
+.tcu-masked{background:var(--amber-dim);color:var(--amber);border-color:rgba(251,191,36,.15)}
+.tcu-cross{background:var(--accent2-dim);color:var(--accent2);border-color:rgba(188,19,254,.15)}
+.types-compare{width:100%;background:var(--card);border:1px solid var(--border);border-radius:18px;padding:22px 24px;position:relative;overflow:hidden}
+.types-compare::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--accent),var(--amber),var(--accent2))}
+.tc-comp-title{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:14px;display:flex;align-items:center;gap:8px}
+.tc-comp-title i{font-size:12px;color:var(--accent)}
+.comp-table{width:100%;border-collapse:collapse}
+.comp-table th{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);padding:8px 12px;text-align:left;border-bottom:1px solid var(--border);font-weight:600}
+.comp-table td{padding:10px 12px;font-size:12px;color:var(--muted);line-height:1.4;border-bottom:1px solid rgba(37,50,86,.4)}
+.comp-table td strong{color:var(--fg)}
+.comp-table tr:last-child td{border-bottom:none}
+.ct-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.ct-dot-self{background:var(--accent)}.ct-dot-masked{background:var(--amber)}.ct-dot-cross{background:var(--accent2)}
+.math-layout{width:100%;display:flex;flex-direction:column;gap:28px;align-items:center}
+.math-formula-hero{width:100%;background:var(--card);border:1px solid var(--border);border-radius:24px;padding:36px 32px;position:relative;overflow:hidden;text-align:center;transition:transform .4s,box-shadow .4s}
+.math-formula-hero:hover{transform:translateY(-4px);box-shadow:0 18px 48px rgba(0,0,0,.35)}
+.math-formula-hero::before{content:'';position:absolute;top:0;left:0;right:0;height:5px;background:linear-gradient(90deg,var(--accent),var(--accent2),var(--pink),var(--amber))}
+.mfh-label{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:var(--muted);margin-bottom:20px}
+.mfh-formula{font-family:'JetBrains Mono',monospace;font-size:clamp(18px,3vw,32px);font-weight:700;color:var(--fg);line-height:1.5;margin-bottom:8px;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}
+.mfh-formula .fn-name{color:var(--amber);font-weight:800}
+.mfh-formula .paren{color:var(--muted);opacity:.4;font-weight:400}
+.mfh-formula .q-color{color:var(--accent)}
+.mfh-formula .k-color{color:var(--accent2)}
+.mfh-formula .v-color{color:var(--pink)}
+.mfh-formula .op{color:var(--muted);opacity:.5;font-weight:400}
+.mfh-formula .sqrt-wrap{display:inline-flex;flex-direction:column;align-items:center;position:relative}
+.mfh-formula .sqrt-bar{width:100%;height:2px;background:var(--amber);margin-bottom:2px;border-radius:1px}
+.mfh-formula .sqrt-content{color:var(--amber);font-size:.65em}
+.mfh-subtitle{font-size:13px;color:var(--muted);line-height:1.5;margin-top:8px}
+.math-three-col{width:100%;display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:20px;align-items:stretch}
+.math-col{display:flex;flex-direction:column;gap:0}
+.mc-card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:24px 20px;position:relative;overflow:hidden;transition:transform .4s,border-color .4s,box-shadow .4s;display:flex;flex-direction:column;height:100%}
+.mc-card:hover{transform:translateY(-4px);box-shadow:0 14px 36px rgba(0,0,0,.3)}
+.mc-card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px}
+.mc-given{border-color:rgba(0,229,255,.12)}.mc-given:hover{border-color:rgba(0,229,255,.3)}
+.mc-given::before{background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.mc-formula-break{border-color:rgba(188,19,254,.12)}.mc-formula-break:hover{border-color:rgba(188,19,254,.3)}
+.mc-formula-break::before{background:linear-gradient(90deg,var(--accent2),var(--pink))}
+.mc-why{border-color:rgba(251,191,36,.12)}.mc-why:hover{border-color:rgba(251,191,36,.3)}
+.mc-why::before{background:linear-gradient(90deg,var(--amber),var(--orange))}
+.mc-icon{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:18px;margin-bottom:14px}
+.mci-given{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.mci-formula{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.mci-why{background:var(--amber-dim);color:var(--amber);border:1px solid var(--amber-border)}
+.mc-title{font-size:17px;font-weight:700;color:var(--fg);margin-bottom:4px}
+.mc-subtitle{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;margin-bottom:14px}
+.mc-given .mc-subtitle{color:var(--accent)}
+.mc-formula-break .mc-subtitle{color:var(--accent2)}
+.mc-why .mc-subtitle{color:var(--amber)}
+.mc-desc{font-size:12.5px;color:var(--muted);line-height:1.5;margin-bottom:16px}.mc-desc strong{color:var(--fg)}
+.qkv-def-list{display:flex;flex-direction:column;gap:10px}
+.qkv-def{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(0,0,0,.15);transition:border-color .3s,background .3s}
+.qkv-def:hover{background:rgba(0,0,0,.25)}
+.qkv-def-icon{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:800;flex-shrink:0}
+.qdi-q{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.qdi-k{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.qdi-v{background:var(--pink-dim);color:var(--pink);border:1px solid var(--pink-border)}
+.qdi-mat{background:rgba(255,255,255,.04);color:var(--muted);border:1px solid rgba(255,255,255,.08);font-size:10px}
+.qkv-def-text{flex:1;min-width:0}
+.qkv-def-name{font-size:12px;font-weight:700;color:var(--fg);margin-bottom:2px}
+.qkv-def-desc{font-size:11px;color:var(--muted);line-height:1.4}
+.fb-list{display:flex;flex-direction:column;gap:8px}
+.fb-item{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(0,0,0,.15);transition:border-color .3s,transform .3s}
+.fb-item:hover{transform:translateX(4px)}
+.fb-expr{font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:700;min-width:80px;flex-shrink:0;padding-top:1px}
+.fb-desc{font-size:11.5px;color:var(--muted);line-height:1.4}.fb-desc strong{color:var(--fg)}
+.fb-1 .fb-expr{color:var(--accent)}.fb-1{border-color:rgba(0,229,255,.1)}.fb-1:hover{border-color:rgba(0,229,255,.25)}
+.fb-2 .fb-expr{color:var(--amber)}.fb-2{border-color:rgba(251,191,36,.1)}.fb-2:hover{border-color:rgba(251,191,36,.25)}
+.fb-3 .fb-expr{color:var(--accent2)}.fb-3{border-color:rgba(188,19,254,.1)}.fb-3:hover{border-color:rgba(188,19,254,.25)}
+.fb-4 .fb-expr{color:var(--pink)}.fb-4{border-color:rgba(244,114,182,.1)}.fb-4:hover{border-color:rgba(244,114,182,.25)}
+.why-scale-visual{padding:16px;background:rgba(0,0,0,.2);border-radius:12px;border:1px solid var(--border);margin-bottom:14px}
+.wsv-title{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin-bottom:12px}
+.wsv-compare{display:flex;gap:12px}
+.wsv-col{flex:1;min-width:0}
+.wsv-col-label{font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;margin-bottom:8px;text-align:center;padding:4px 8px;border-radius:6px}
+.wsv-col-no{color:var(--red);background:var(--red-dim);border:1px solid var(--red-border)}
+.wsv-col-yes{color:var(--green);background:var(--green-dim);border:1px solid var(--green-border)}
+.wsv-bars{display:flex;flex-direction:column;gap:4px}
+.wsv-bar{height:14px;border-radius:4px;position:relative;overflow:hidden}
+.wsv-bar-label{position:absolute;right:6px;top:50%;transform:translateY(-50%);font-family:'JetBrains Mono',monospace;font-size:8px;font-weight:700;color:rgba(255,255,255,.7)}
+.wsv-no-bar{background:linear-gradient(90deg,var(--red),rgba(255,77,106,.6))}
+.wsv-yes-bar{background:linear-gradient(90deg,var(--green),rgba(0,255,157,.5))}
+.why-scale-reason{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;background:rgba(0,0,0,.12);border-radius:10px;border:1px solid rgba(251,191,36,.1)}
+.wsr-icon{width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:12px;background:var(--amber-dim);color:var(--amber);border:1px solid var(--amber-border);flex-shrink:0}
+.wsr-text{font-size:12px;color:var(--muted);line-height:1.45}.wsr-text strong{color:var(--fg)}
+.vs-layout{width:100%;display:flex;flex-direction:column;gap:32px;align-items:center}
+.vs-pipeline{width:100%;display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:0;align-items:stretch}
+.vs-stage{display:flex;flex-direction:column;align-items:center;gap:0}
+.vs-stage-card{background:var(--card);border:1px solid var(--border);border-radius:24px;padding:28px 24px;position:relative;overflow:hidden;width:100%;display:flex;flex-direction:column;align-items:center;transition:transform .4s,box-shadow .4s}
+.vs-stage-card:hover{transform:translateY(-5px);box-shadow:0 18px 44px rgba(0,0,0,.35)}
+.vs-stage-card::before{content:'';position:absolute;top:0;left:0;right:0;height:5px}
+.vs-embed{border-color:rgba(0,255,157,.12)}.vs-embed:hover{border-color:rgba(0,255,157,.3)}
+.vs-embed::before{background:linear-gradient(90deg,var(--green),var(--accent))}
+.vs-focus{border-color:rgba(188,19,254,.12)}.vs-focus:hover{border-color:rgba(188,19,254,.3)}
+.vs-focus::before{background:linear-gradient(90deg,var(--accent2),var(--pink),var(--accent2))}
+.vs-context{border-color:rgba(0,229,255,.12)}.vs-context:hover{border-color:rgba(0,229,255,.3)}
+.vs-context::before{background:linear-gradient(90deg,var(--accent),var(--green))}
+.vs-stage-icon{width:64px;height:64px;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:26px;margin-bottom:16px;position:relative}
+.vsi-embed{background:var(--green-dim);color:var(--green);border:1px solid var(--green-border)}
+.vsi-focus{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.vsi-context{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.vs-stage-label{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2.5px;text-transform:uppercase;font-weight:600;margin-bottom:6px}
+.vs-embed .vs-stage-label{color:var(--green)}
+.vs-focus .vs-stage-label{color:var(--accent2)}
+.vs-context .vs-stage-label{color:var(--accent)}
+.vs-stage-title{font-size:18px;font-weight:700;color:var(--fg);margin-bottom:10px;text-align:center}
+.vs-stage-desc{font-size:12px;color:var(--muted);line-height:1.5;text-align:center;margin-bottom:18px}.vs-stage-desc strong{color:var(--fg)}
+.vs-blocks{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-bottom:8px}
+.vs-block{width:54px;height:36px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;transition:transform .3s,box-shadow .3s;position:relative}
+.vs-block:hover{transform:translateY(-3px) scale(1.05)}
+.vsb-green{background:rgba(0,255,157,.15);color:var(--green);border:1px solid rgba(0,255,157,.25);box-shadow:0 2px 8px rgba(0,255,157,.08)}
+.vsb-green:hover{box-shadow:0 6px 16px rgba(0,255,157,.18)}
+.vsb-blue{background:rgba(0,229,255,.15);color:var(--accent);border:1px solid rgba(0,229,255,.25);box-shadow:0 2px 8px rgba(0,229,255,.08)}
+.vsb-blue:hover{box-shadow:0 6px 16px rgba(0,229,255,.18)}
+.vs-eye-wrap{position:relative;width:100px;height:100px;display:flex;align-items:center;justify-content:center;margin-bottom:4px}
+.vs-eye-glow{position:absolute;inset:-16px;border-radius:50%;background:radial-gradient(circle,rgba(188,19,254,.15) 0%,transparent 70%);animation:eyeGlow 3s ease-in-out infinite}
+@keyframes eyeGlow{0%,100%{opacity:.6;transform:scale(1)}50%{opacity:1;transform:scale(1.08)}}
+.vs-eye{width:64px;height:64px;border-radius:50%;background:var(--accent2-dim);border:2px solid var(--accent2-border);display:flex;align-items:center;justify-content:center;font-size:26px;color:var(--accent2);position:relative;z-index:2;animation:eyePulse 3s ease-in-out infinite}
+@keyframes eyePulse{0%,100%{box-shadow:0 0 20px rgba(188,19,254,.2),0 0 40px rgba(188,19,254,.1)}50%{box-shadow:0 0 30px rgba(188,19,254,.35),0 0 60px rgba(188,19,254,.15)}}
+.vs-eye-rays{position:absolute;inset:-28px;z-index:1}
+.vs-ray{position:absolute;width:2px;border-radius:1px;top:50%;left:50%;transform-origin:center center;background:linear-gradient(to top,rgba(188,19,254,.4),transparent)}
+.vs-arrow{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0 8px;min-width:60px}
+.vs-arrow-line{width:48px;height:2px;position:relative;overflow:hidden;border-radius:1px}
+.vsa-green-purple{background:linear-gradient(90deg,var(--green),var(--accent2))}
+.vsa-purple-blue{background:linear-gradient(90deg,var(--accent2),var(--accent))}
+.vs-arrow-line::after{content:'';position:absolute;top:0;left:-24px;width:24px;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);animation:arrowFlow 1.8s ease-in-out infinite}
+@keyframes arrowFlow{0%{left:-24px}100%{left:48px}}
+.vs-arrow-head{font-size:14px;color:var(--muted);opacity:.5}
+.vs-arrow-label{font-family:'JetBrains Mono',monospace;font-size:8px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);opacity:.5;white-space:nowrap}
+.vs-takeaway{width:100%;display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px}
+.vs-tk{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:22px 18px;position:relative;overflow:hidden;transition:transform .4s,box-shadow .4s;text-align:center}
+.vs-tk:hover{transform:translateY(-4px);box-shadow:0 14px 36px rgba(0,0,0,.3)}
+.vs-tk::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.vs-tk-1::before{background:var(--green)}.vs-tk-1:hover{border-color:rgba(0,255,157,.25)}
+.vs-tk-2::before{background:var(--accent2)}.vs-tk-2:hover{border-color:rgba(188,19,254,.25)}
+.vs-tk-3::before{background:var(--accent)}.vs-tk-3:hover{border-color:rgba(0,229,255,.25)}
+.vs-tk-icon{width:40px;height:40px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:16px;margin:0 auto 12px}
+.vtki-1{background:var(--green-dim);color:var(--green);border:1px solid var(--green-border)}
+.vtki-2{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.vtki-3{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.vs-tk h4{font-size:13px;font-weight:700;color:var(--fg);margin-bottom:6px}
+.vs-tk p{font-size:11.5px;color:var(--muted);line-height:1.45}.vs-tk p strong{color:var(--fg)}
+
+/* ─── Frame 7: Key Takeaway & What Comes Next ─── */
+.outro-layout{width:100%;display:flex;flex-direction:column;gap:28px;align-items:center}
+.outro-two-col{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:stretch}
+.outro-col{display:flex;flex-direction:column}
+
+/* Key Takeaway card */
+.takeaway-card{background:var(--card);border:1px solid var(--border);border-radius:24px;padding:30px 26px;position:relative;overflow:hidden;transition:transform .4s,box-shadow .4s;display:flex;flex-direction:column;height:100%}
+.takeaway-card:hover{transform:translateY(-5px);box-shadow:0 18px 44px rgba(0,0,0,.35)}
+.takeaway-card::before{content:'';position:absolute;top:0;left:0;right:0;height:5px;background:linear-gradient(90deg,var(--amber),var(--orange),var(--amber))}
+.takeaway-card{border-color:rgba(251,191,36,.15)}
+.takeaway-card:hover{border-color:rgba(251,191,36,.3)}
+.tk-icon-row{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+.tk-medal{width:52px;height:52px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:22px;background:var(--amber-dim);color:var(--amber);border:1px solid var(--amber-border);position:relative;flex-shrink:0}
+.tk-medal::after{content:'';position:absolute;inset:-4px;border-radius:20px;border:1px solid rgba(251,191,36,.1);animation:medalRing 3s ease-in-out infinite}
+@keyframes medalRing{0%,100%{opacity:.3;transform:scale(1)}50%{opacity:.7;transform:scale(1.06)}}
+.tk-icon-title{font-size:20px;font-weight:800;color:var(--fg)}
+.tk-icon-sub{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--amber);margin-top:2px}
+.tk-list{list-style:none;display:flex;flex-direction:column;gap:12px;flex:1}
+.tk-item{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:rgba(0,0,0,.12);transition:border-color .3s,transform .3s,background .3s}
+.tk-item:hover{transform:translateX(4px);border-color:rgba(251,191,36,.2);background:rgba(251,191,36,.03)}
+.tk-num{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:800;flex-shrink:0;background:var(--amber-dim);color:var(--amber);border:1px solid rgba(251,191,36,.2)}
+.tk-text{font-size:13px;color:var(--muted);line-height:1.5;padding-top:3px}.tk-text strong{color:var(--fg)}
+
+/* What Comes Next card */
+.next-card{background:var(--card);border:1px solid var(--border);border-radius:24px;padding:30px 26px;position:relative;overflow:hidden;transition:transform .4s,box-shadow .4s;display:flex;flex-direction:column;height:100%}
+.next-card:hover{transform:translateY(-5px);box-shadow:0 18px 44px rgba(0,0,0,.35)}
+.next-card::before{content:'';position:absolute;top:0;left:0;right:0;height:5px;background:linear-gradient(90deg,var(--accent2),var(--accent),var(--accent2))}
+.next-card{border-color:rgba(188,19,254,.12)}
+.next-card:hover{border-color:rgba(188,19,254,.3)}
+.nc-icon-row{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+.nc-rocket{width:52px;height:52px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:22px;background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border);position:relative;flex-shrink:0;animation:rocketFloat 3s ease-in-out infinite}
+@keyframes rocketFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.nc-icon-title{font-size:20px;font-weight:800;color:var(--fg)}
+.nc-icon-sub{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--accent2);margin-top:2px}
+.nc-desc{font-size:13px;color:var(--muted);line-height:1.55;margin-bottom:20px}.nc-desc strong{color:var(--fg)}
+.nc-steps{display:flex;flex-direction:column;gap:10px;margin-bottom:22px}
+.nc-step{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:rgba(0,0,0,.1)}
+.nc-step-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.nc-step-dot-done{background:var(--green);box-shadow:0 0 6px rgba(0,255,157,.3)}
+.nc-step-dot-current{background:var(--accent2);box-shadow:0 0 8px rgba(188,19,254,.4);animation:ncDotPulse 2s ease-in-out infinite}
+@keyframes ncDotPulse{0%,100%{box-shadow:0 0 6px rgba(188,19,254,.3)}50%{box-shadow:0 0 14px rgba(188,19,254,.6)}}
+.nc-step-dot-future{background:var(--step-future);opacity:.4}
+.nc-step-label{font-size:12px;color:var(--muted);flex:1}
+.nc-step-label-done{color:var(--green)}
+.nc-step-label-current{color:var(--accent2);font-weight:700}
+.nc-step-label-future{color:var(--step-future);opacity:.5}
+.nc-step-num{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--step-future);opacity:.4;font-weight:600}
+.nc-step-num-current{color:var(--accent2);opacity:1}
+.nc-step-num-done{color:var(--green);opacity:.6}
+
+/* CTA Button */
+.nc-cta{display:flex;align-items:center;justify-content:center;gap:10px;padding:16px 24px;border-radius:14px;background:linear-gradient(135deg,var(--accent2),var(--accent));color:#fff;font-size:15px;font-weight:700;cursor:pointer;border:none;transition:transform .3s,box-shadow .3s,filter .3s;text-decoration:none;position:relative;overflow:hidden;margin-top:auto}
+.nc-cta:hover{transform:translateY(-3px);box-shadow:0 12px 32px rgba(188,19,254,.3);filter:brightness(1.1)}
+.nc-cta:active{transform:translateY(-1px)}
+.nc-cta::before{content:'';position:absolute;top:0;left:-100%;width:100%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.15),transparent);animation:ctaShimmer 3s ease-in-out infinite}
+@keyframes ctaShimmer{0%{left:-100%}100%{left:100%}}
+.nc-cta i{font-size:16px;transition:transform .3s}
+.nc-cta:hover i{transform:translateX(3px)}
+.nc-cta-step{font-family:'JetBrains Mono',monospace;font-size:11px;opacity:.7;font-weight:400;margin-left:2px}
+
+/* Bottom banner */
+.outro-banner{width:100%;background:linear-gradient(135deg,rgba(188,19,254,.08),rgba(0,229,255,.08));border:1px solid rgba(188,19,254,.15);border-radius:18px;padding:22px 28px;display:flex;align-items:center;gap:16px;position:relative;overflow:hidden;transition:border-color .4s,box-shadow .4s}
+.outro-banner:hover{border-color:rgba(188,19,254,.3);box-shadow:0 8px 28px rgba(188,19,254,.1)}
+.outro-banner::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--accent2),var(--accent),var(--accent2))}
+.ob-icon{width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:20px;background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border);flex-shrink:0;animation:bannerIconPulse 3s ease-in-out infinite}
+@keyframes bannerIconPulse{0%,100%{box-shadow:0 0 12px rgba(188,19,254,.15)}50%{box-shadow:0 0 24px rgba(188,19,254,.3)}}
+.ob-text{font-size:15px;color:var(--fg);line-height:1.5;font-weight:600}.ob-text .ob-highlight{color:var(--accent2)}
+.ob-sub{font-size:12px;color:var(--muted);line-height:1.4;margin-top:3px}
+
+.nav-bar{position:absolute;bottom:22px;left:50%;transform:translateX(-50%) translateY(14px);display:flex;align-items:center;gap:12px;z-index:10;opacity:0;transition:opacity .4s,transform .4s;pointer-events:none}
+.nav-bar.nav-show{opacity:1;transform:translateX(-50%) translateY(0);pointer-events:auto}
+.nav-dot{width:10px;height:10px;border-radius:50%;background:var(--border);cursor:pointer;transition:all .35s;border:none;outline:none;padding:0}
+.nav-dot.active{background:var(--accent);box-shadow:0 0 12px rgba(0,229,255,.5);width:28px;border-radius:5px}
+.nav-btn{width:38px;height:38px;border-radius:50%;border:1px solid var(--border);background:rgba(15,22,41,.88);color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .3s;font-size:13px;backdrop-filter:blur(8px)}
+.nav-btn:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-dim)}
+.nav-btn:disabled{opacity:.2;cursor:not-allowed;pointer-events:none}
+.step-counter{position:absolute;bottom:26px;right:34px;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);z-index:10;letter-spacing:1px;opacity:0;transform:translateY(10px);transition:opacity .4s,transform .4s;pointer-events:none}
+.step-counter.nav-show{opacity:1;transform:translateY(0)}
+.step-counter .current{color:var(--accent);font-weight:600}
+@media(max-width:900px){
+  .step5-layout,.example-layout{grid-template-columns:1fr;gap:20px}
+  .types-grid,.math-three-col{grid-template-columns:1fr;gap:16px}
+  .vs-pipeline{grid-template-columns:1fr;gap:16px}.vs-arrow{flex-direction:row;min-width:0;padding:8px 0}.vs-arrow-line{width:2px;height:32px}.vs-arrow-line::after{display:none}.vs-arrow-head{transform:rotate(90deg)}
+  .vs-takeaway,.outro-two-col{grid-template-columns:1fr}
+  .frame-inner{padding:24px 18px 70px}
+  .process-summary{grid-template-columns:1fr}
+  .mfh-formula{font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){*{transition-duration:0s!important;animation:none!important}}
+</style>
+</head>
+<body>
+<canvas class="bg-canvas" id="bgCanvas"></canvas>
+<div class="app">
+<nav class="topbar">
+  <div class="topbar-left"><i class="fas fa-brain"></i><span>HOW LLM WORKS</span></div>
+  <div class="topbar-right" id="topbarStep">STEP 5: ATTENTION MECHANISM</div>
+</nav>
+<main class="stage" id="stage">
+
+<!-- ═══ FRAME 1 ═══ -->
+<section class="frame active" data-step="0" data-label="STEP 5: ATTENTION MECHANISM">
+<div class="frame-inner">
+<section class="hero">
+  <div class="step-badge rv" data-rv="0"><i class="fas fa-eye"></i> STEP 05</div>
+  <h1 class="hero-title rv" data-rv="1">STEP 5<br><span class="grad">ATTENTION MECHANISM</span></h1>
+  <p class="hero-subtitle rv" data-rv="2">The core operation that lets the Transformer understand relationships.</p>
+  <p class="hero-desc rv" data-rv="3">Attention allows the model to <strong>dynamically focus on the most relevant parts</strong> of the input sequence for each word, calculating importance scores to build deep contextual understanding.</p>
+</section>
+<div class="step5-layout">
+  <div class="s5-left">
+    <div class="info-card card-selfattn rv rv-scale" data-rv="4"><div class="ic-header"><div class="ic-icon"><i class="fas fa-project-diagram"></i></div><div><div class="ic-label">Core Concept</div><div class="ic-title">Self-Attention</div></div></div><div class="ic-desc">Self-Attention is the mechanism where <strong>each word looks at every other word</strong> to gather context. It computes a weighted sum of all other word representations to form a new, context-aware representation.</div></div>
+    <div class="info-card card-what rv" data-rv="5"><div class="ic-header"><div class="ic-icon"><i class="fas fa-bullseye"></i></div><div><div class="ic-label">Definition</div><div class="ic-title">What is Attention?</div></div></div><div class="ic-desc">Attention judges which words are <strong>most important for understanding the current word</strong>. It calculates a score for every other word, then focuses on the highest-scoring ones.</div><div class="attn-visual"><div style="font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent2);margin-bottom:10px">Attention Scores for "bank"</div><div class="av-row"><span class="av-token">The</span><div class="av-bar-track"><div class="av-bar" style="width:10%"></div></div><span class="av-score">0.10</span></div><div class="av-row"><span class="av-token">cat</span><div class="av-bar-track"><div class="av-bar" style="width:15%"></div></div><span class="av-score">0.15</span></div><div class="av-row"><span class="av-token">sat</span><div class="av-bar-track"><div class="av-bar" style="width:20%"></div></div><span class="av-score">0.20</span></div><div class="av-row"><span class="av-token">by</span><div class="av-bar-track"><div class="av-bar" style="width:25%"></div></div><span class="av-score">0.25</span></div><div class="av-row"><span class="av-token" style="color:var(--accent)">the</span><div class="av-bar-track"><div class="av-bar" style="width:35%;background:linear-gradient(90deg,var(--accent),var(--accent2))"></div></div><span class="av-score" style="color:var(--accent)">0.35</span></div><div class="av-row"><span class="av-token" style="color:var(--pink)">river</span><div class="av-bar-track"><div class="av-bar" style="width:90%;background:linear-gradient(90deg,var(--accent2),var(--pink))"></div></div><span class="av-score" style="color:var(--pink)">0.90</span></div></div></div>
+    <div class="info-card card-analogy rv" data-rv="6"><div class="ic-header"><div class="ic-icon"><i class="fas fa-lightbulb"></i></div><div><div class="ic-label">Intuition</div><div class="ic-title">Real Life Analogy</div></div></div><div class="analogy-content"><div class="analogy-icon-large"><i class="fas fa-book-reader"></i></div><div class="analogy-text">When you read <strong>"I went to the bank to deposit money"</strong>, your brain focuses on <strong>"deposit money"</strong> to understand "bank" = financial institution. <strong>Attention does this mathematically.</strong></div></div></div>
+  </div>
+  <div class="s5-right">
+    <div class="info-card card-why rv rv-right" data-rv="7"><div class="ic-header"><div class="ic-icon"><i class="fas fa-trophy"></i></div><div><div class="ic-label">Advantages</div><div class="ic-title">Why Attention Works So Well</div></div></div><ul class="why-list"><li><div class="why-num">1</div><span><strong>Captures long-range dependencies</strong></span></li><li><div class="why-num">2</div><span><strong>Dynamically focuses</strong> based on context</span></li><li><div class="why-num">3</div><span><strong>Handles context better than RNNs</strong></span></li><li><div class="why-num">4</div><span><strong>Scales efficiently</strong> on GPUs</span></li><li><div class="why-num">5</div><span><strong>Enables complex reasoning</strong></span></li></ul></div>
+    <div class="info-card card-journey rv rv-right" data-rv="8"><div class="ic-header"><div class="ic-icon"><i class="fas fa-map-signs"></i></div><div><div class="ic-label">Progress</div><div class="ic-title">Where We Are</div></div></div><div class="journey-track"><div class="jt-step jt-done"><div class="jt-rail"><div class="jt-dot"></div><div class="jt-line"></div></div><div class="jt-content"><span class="jt-title">Input</span><span class="jt-step-num">01</span></div></div><div class="jt-step jt-done"><div class="jt-rail"><div class="jt-dot"></div><div class="jt-line"></div></div><div class="jt-content"><span class="jt-title">Tokenization</span><span class="jt-step-num">02</span></div></div><div class="jt-step jt-done"><div class="jt-rail"><div class="jt-dot"></div><div class="jt-line"></div></div><div class="jt-content"><span class="jt-title">Embeddings</span><span class="jt-step-num">03</span></div></div><div class="jt-step jt-done"><div class="jt-rail"><div class="jt-dot"></div><div class="jt-line"></div></div><div class="jt-content"><span class="jt-title">Transformer</span><span class="jt-step-num">04</span></div></div><div class="jt-step jt-current" style="position:relative"><div class="jt-current-bg"></div><div class="jt-rail"><div class="jt-dot"></div><div class="jt-line"></div></div><div class="jt-content" style="position:relative;z-index:1"><span class="jt-title">Attention</span><span class="jt-step-num">05</span></div></div><div class="jt-step jt-future"><div class="jt-rail"><div class="jt-dot"></div></div><div class="jt-content"><span class="jt-title">Output</span><span class="jt-step-num">06</span></div></div></div></div>
+  </div>
+</div>
+</div>
+</section>
+
+<!-- ═══ FRAME 2 ═══ -->
+<section class="frame" data-step="1" data-label="HOW SELF-ATTENTION WORKS">
+<div class="frame-inner">
+<div class="sec-title"><div class="step-badge rv" data-rv="0"><i class="fas fa-stream"></i> 5-STEP PROCESS</div><h2 class="rv" data-rv="1">How Self-Attention <span class="grad">Works</span></h2><p class="rv" data-rv="2">Follow the 5 steps from input embeddings to the final context-aware representation.</p></div>
+<div class="process-layout rv rv-scale" data-rv="3">
+<div class="process-steps">
+  <div class="ps-step ps-1 rv" data-rv="4"><div class="ps-rail"><div class="ps-node"><i class="fas fa-vector-square"></i></div><div class="ps-line"></div></div><div class="ps-body"><div class="ps-header"><div class="ps-num">1</div><div><div class="ps-title">Input Embeddings</div><div class="ps-subtitle">Token vectors</div></div></div><div class="ps-desc">Each token is already represented as a dense vector.</div><div class="ps-chips"><div class="ps-chip">I [0.2, ...]</div><div class="ps-chip">love [0.8, ...]</div><div class="ps-chip">AI [0.3, ...]</div></div></div></div>
+  <div class="ps-step ps-2 rv" data-rv="5"><div class="ps-rail"><div class="ps-node"><i class="fas fa-code-branch"></i></div><div class="ps-line"></div></div><div class="ps-body"><div class="ps-header"><div class="ps-num">2</div><div><div class="ps-title">Create Q, K, V Vectors</div><div class="ps-subtitle">Query, Key, Value</div></div></div><div class="ps-desc">Each embedding multiplied by learned weight matrices: <strong>Query</strong> (what am I looking for?), <strong>Key</strong> (what do I contain?), <strong>Value</strong> (what info do I provide?).</div><div class="qkv-row"><div class="qkv-box qkv-q"><i class="fas fa-search"></i> Q</div><div class="qkv-box qkv-k"><i class="fas fa-key"></i> K</div><div class="qkv-box qkv-v"><i class="fas fa-gem"></i> V</div></div></div></div>
+  <div class="ps-step ps-3 rv" data-rv="6"><div class="ps-rail"><div class="ps-node"><i class="fas fa-calculator"></i></div><div class="ps-line"></div></div><div class="ps-body"><div class="ps-header"><div class="ps-num">3</div><div><div class="ps-title">Calculate Attention Scores</div><div class="ps-subtitle">Score = Q · K<sup>T</sup> / √d<sub>k</sub></div></div></div><div class="ps-desc">Compute <strong>dot product</strong> between Query and Key. Higher dot product = more relevance.</div><div class="ps-formula"><span class="pf-accent">Score</span><span class="pf-op">=</span><span class="pf-accent">Q</span><span class="pf-op">·</span><span class="pf-accent2">K</span><span class="pf-accent2"><sup>T</sup></span><span class="pf-op">/</span><span class="pf-amber">√d<sub>k</sub></span></div><div id="scoreGrid1" style="padding:10px;background:rgba(0,0,0,.15);border-radius:8px;border:1px solid var(--border)"></div></div></div>
+  <div class="ps-step ps-4 rv" data-rv="7"><div class="ps-rail"><div class="ps-node"><i class="fas fa-chart-pie"></i></div><div class="ps-line"></div></div><div class="ps-body"><div class="ps-header"><div class="ps-num">4</div><div><div class="ps-title">Apply Softmax</div><div class="ps-subtitle">Convert to probabilities</div></div></div><div class="ps-desc">Pass scores through <strong>Softmax</strong> → probabilities that sum to 1.</div><div class="ps-formula"><span class="pf-amber">α<sub>ij</sub></span><span class="pf-op">=</span><span class="pf-amber">Softmax</span><span class="pf-op">(</span><span class="pf-accent">Score</span><span class="pf-op">)</span><span style="color:var(--muted);opacity:.4;font-size:10px">→ row sums to 1</span></div><div id="softmaxRow1" style="padding:10px;background:rgba(0,0,0,.15);border-radius:8px;border:1px solid var(--border)"></div></div></div>
+  <div class="ps-step ps-5 rv" data-rv="8"><div class="ps-rail"><div class="ps-node"><i class="fas fa-layer-group"></i></div></div><div class="ps-body"><div class="ps-header"><div class="ps-num">5</div><div><div class="ps-title">Weighted Sum of Values</div><div class="ps-subtitle">New representation</div></div></div><div class="ps-desc">Multiply each Value by its weight and sum. Result = <strong>context-aware representation</strong>.</div><div class="ps-formula"><span class="pf-green">Output<sub>i</sub></span><span class="pf-op">=</span><span class="pf-op">Σ</span><span class="pf-amber">α<sub>ij</sub></span><span class="pf-op">·</span><span class="pf-pink">V<sub>j</sub></span></div><div style="padding:10px;background:rgba(0,0,0,.15);border-radius:8px;border:1px solid var(--border)"><div class="ws-row"><span class="ws-token" style="color:var(--accent)">0.05</span><span style="color:var(--muted);opacity:.3">×</span><span class="ws-token" style="color:var(--pink)">V<sub>I</sub></span><span style="color:var(--muted);opacity:.3">+</span><span class="ws-token" style="color:var(--accent)">0.75</span><span style="color:var(--muted);opacity:.3">×</span><span class="ws-token" style="color:var(--pink)">V<sub>love</sub></span><span style="color:var(--muted);opacity:.3">+</span><span class="ws-token" style="color:var(--accent)">0.20</span><span style="color:var(--muted);opacity:.3">×</span><span class="ws-token" style="color:var(--pink)">V<sub>AI</sub></span><span style="color:var(--muted);opacity:.3">=</span><span class="ws-token" style="color:var(--green)">[0.62, 0.38, ...]</span></div></div></div></div>
+</div>
+<div class="process-summary"><div class="psum psum-1 rv" data-rv="9"><div class="psum-icon psi-1"><i class="fas fa-search"></i></div><h4>Q × K = Score</h4><p><strong>Dot product</strong> measures relevance between tokens.</p></div><div class="psum psum-2 rv" data-rv="10"><div class="psum-icon psi-2"><i class="fas fa-chart-pie"></i></div><h4>Softmax = Weights</h4><p>Scores → <strong>probabilities</strong> that sum to 1.</p></div><div class="psum psum-3 rv" data-rv="11"><div class="psum-icon psi-3"><i class="fas fa-layer-group"></i></div><h4>Weighted Sum = Context</h4><p>Values blended into <strong>context-enriched</strong> representations.</p></div></div>
+</div>
+</div>
+</section>
+
+<!-- ═══ FRAME 3 ═══ -->
+<section class="frame" data-step="2" data-label="EXAMPLE: FOCUSING ON 'IT'">
+<div class="frame-inner">
+<div class="sec-title"><div class="step-badge rv" data-rv="0"><i class="fas fa-flask"></i> WORKED EXAMPLE</div><h2 class="rv" data-rv="1">A Small Example: <span class="grad">Focusing on "It"</span></h2><p class="rv" data-rv="2">Let's see how attention resolves what the pronoun "It" refers to.</p></div>
+<div class="example-layout">
+  <div class="ex-left">
+    <div class="ex-card card-sentence rv rv-scale" data-rv="3"><div class="eq-header"><div class="eq-icon eqi-question"><i class="fas fa-quote-left"></i></div><div class="eq-title">The Sentence</div></div><div class="sentence-display"><div class="sd-text"><span class="sd-word sd-highlight">Plants</span> <span class="sd-word sd-dim">convert</span> <span class="sd-word sd-highlight">sunlight</span> <span class="sd-word sd-dim">into</span> <span class="sd-word sd-highlight">energy</span><span class="sd-period">.</span> <span class="sd-word sd-focus">It</span> <span class="sd-word sd-dim">helps</span> <span class="sd-word sd-highlight">them</span> <span class="sd-word sd-dim">grow</span><span class="sd-period">.</span></div></div><div class="eq-desc" style="margin-bottom:0"><strong>"It"</strong> is ambiguous. The model must figure out what it refers to by computing attention scores.</div></div>
+    <div class="ex-card card-question rv" data-rv="4"><div class="eq-header"><div class="eq-icon eqi-question"><i class="fas fa-question-circle"></i></div><div class="eq-title">What Does "It" Refer To?</div></div><div class="eq-desc">Words with <strong>higher attention weights</strong> are considered more relevant.</div><div class="kw-label">Highest Attention Words</div><div class="key-words"><div class="kw kw-plants"><i class="fas fa-seedling" style="margin-right:4px;font-size:11px"></i> Plants</div><div class="kw kw-sunlight"><i class="fas fa-sun" style="margin-right:4px;font-size:11px"></i> sunlight</div><div class="kw kw-energy"><i class="fas fa-bolt" style="margin-right:4px;font-size:11px"></i> energy</div><div class="kw kw-them"><i class="fas fa-users" style="margin-right:4px;font-size:11px"></i> them</div></div></div>
+    <div class="ex-card card-result rv" data-rv="5"><div class="eq-header"><div class="eq-icon eqi-result"><i class="fas fa-check-circle"></i></div><div class="eq-title">The Answer</div></div><div class="result-box"><div class="rb-icon"><i class="fas fa-seedling"></i></div><div class="rb-text"><strong>"It"</strong> refers to <strong>"Plants"</strong><br><span style="font-size:12px;color:var(--muted)">Combined with context, the model determines "It" = Plants.</span></div></div></div>
+  </div>
+  <div class="ex-right">
+    <div class="ex-card chart-card rv rv-right" data-rv="6"><div class="chart-title"><div class="chart-title-icon"><i class="fas fa-chart-bar"></i></div><div><div class="chart-title-text">Attention Weights for "It"</div><div class="chart-subtitle">How much "It" attends to each word</div></div></div><div class="bar-chart" id="barChart"></div><div class="chart-note"><strong>"Plants"</strong> (0.42) is the highest — the most likely referent.</div></div>
+  </div>
+</div>
+</div>
+</section>
+
+<!-- ═══ FRAME 4: Types of Attention ═══ -->
+<section class="frame" data-step="3" data-label="TYPES OF ATTENTION">
+<div class="frame-inner">
+<div class="sec-title">
+  <div class="step-badge rv" data-rv="0"><i class="fas fa-th-large"></i> ATTENTION VARIANTS</div>
+  <h2 class="rv" data-rv="1">Types of <span class="grad">Attention</span></h2>
+  <p class="rv" data-rv="2">Not all attention is the same. Different architectures use different attention patterns depending on the task.</p>
+</div>
+<div class="types-layout rv rv-scale" data-rv="3">
+<div class="types-grid">
+  <div class="type-card tc-self rv" data-rv="4">
+    <div class="tc-icon-wrap tci-self"><i class="fas fa-project-diagram"></i></div>
+    <div class="tc-badge tcb-self"><i class="fas fa-circle" style="font-size:6px"></i> Most Common</div>
+    <div class="tc-title">Self-Attention</div>
+    <div class="tc-subtitle">Within same sequence</div>
+    <div class="tc-desc">Each token attends to <strong>all other tokens in the same sequence</strong>, including itself. Every token can "see" every other token — past and future.</div>
+    <div class="tc-visual"><div class="mv-label">Attention Pattern</div><div id="selfGrid" class="mv-grid"></div></div>
+    <div class="tc-use tcu-self"><i class="fas fa-microchip"></i> Almost all Transformer models (GPT, BERT, etc.)</div>
+  </div>
+  <div class="type-card tc-masked rv" data-rv="5">
+    <div class="tc-icon-wrap tci-masked"><i class="fas fa-mask"></i></div>
+    <div class="tc-badge tcb-masked"><i class="fas fa-lock" style="font-size:6px"></i> Causal</div>
+    <div class="tc-title">Masked (Causal) Attention</div>
+    <div class="tc-subtitle">Only looks backward</div>
+    <div class="tc-desc">Each token can <strong>only attend to previous tokens</strong>, never to future tokens. The "future" is masked out — essential for <strong>autoregressive generation</strong>.</div>
+    <div class="tc-visual"><div class="mv-label">Attention Pattern (masked = blocked)</div><div id="maskedGrid" class="mv-grid"></div></div>
+    <div class="tc-use tcu-masked"><i class="fas fa-pen-fancy"></i> Decoder / Text generation (GPT, LLaMA, etc.)</div>
+  </div>
+  <div class="type-card tc-cross rv" data-rv="6">
+    <div class="tc-icon-wrap tci-cross"><i class="fas fa-exchange-alt"></i></div>
+    <div class="tc-badge tcb-cross"><i class="fas fa-arrows-alt-h" style="font-size:6px"></i> Cross-Sequence</div>
+    <div class="tc-title">Cross-Attention</div>
+    <div class="tc-subtitle">Across sequences</div>
+    <div class="tc-desc">Queries come from <strong>one sequence</strong>, while Keys and Values come from <strong>a different sequence</strong>. Allows the model to bridge information between two separate inputs.</div>
+    <div class="tc-visual"><div class="mv-label">Q from target, K/V from source</div><div id="crossGrid" class="mv-grid"></div></div>
+    <div class="tc-use tcu-cross"><i class="fas fa-language"></i> Encoder-Decoder models (Translation, T5, etc.)</div>
+  </div>
+</div>
+<div class="types-compare rv" data-rv="7">
+  <div class="tc-comp-title"><i class="fas fa-balance-scale"></i> Quick Comparison</div>
+  <table class="comp-table">
+    <tr><th></th><th><span class="ct-dot ct-dot-self"></span>Self-Attention</th><th><span class="ct-dot ct-dot-masked"></span>Masked Attention</th><th><span class="ct-dot ct-dot-cross"></span>Cross-Attention</th></tr>
+    <tr><td><strong>Q source</strong></td><td>Same sequence</td><td>Same sequence</td><td>Target sequence</td></tr>
+    <tr><td><strong>K, V source</strong></td><td>Same sequence</td><td>Same sequence (past only)</td><td>Source sequence</td></tr>
+    <tr><td><strong>Can see future?</strong></td><td><strong>Yes</strong></td><td><strong>No</strong> (masked)</td><td>N/A</td></tr>
+    <tr><td><strong>Used in</strong></td><td>Encoders, BERT</td><td>Decoders, GPT</td><td>Encoder-Decoder, T5</td></tr>
+  </table>
+</div>
+</div>
+</div>
+</section>
+
+<!-- ═══ FRAME 5: Behind the Math ═══ -->
+<section class="frame" data-step="4" data-label="BEHIND THE MATH">
+<div class="frame-inner">
+<div class="sec-title">
+  <div class="step-badge rv" data-rv="0"><i class="fas fa-square-root-alt"></i> THE FORMULA</div>
+  <h2 class="rv" data-rv="1">Behind the Math <span class="grad">(Simplified)</span></h2>
+  <p class="rv" data-rv="2">The complete attention formula in one line — and what every piece actually means.</p>
+</div>
+<div class="math-layout">
+  <div class="math-formula-hero rv rv-scale" data-rv="3">
+    <div class="mfh-label">The Attention Function</div>
+    <div class="mfh-formula">
+      <span class="fn-name">Attention</span><span class="paren">(</span><span class="q-color">Q</span><span class="op">,</span><span class="k-color">K</span><span class="op">,</span><span class="v-color">V</span><span class="paren">)</span><span class="op">=</span><span class="fn-name">softmax</span><span class="paren">(</span><span class="q-color">Q</span><span class="k-color">K<sup style="font-size:.65em">T</sup></span><span class="op">/</span><span class="sqrt-wrap"><span class="sqrt-bar"></span><span class="sqrt-content">d<sub>k</sub></span></span><span class="paren">)</span><span class="v-color">V</span>
+    </div>
+    <div class="mfh-subtitle">One elegant equation that powers the entire Transformer revolution.</div>
+  </div>
+  <div class="math-three-col">
+    <div class="math-col"><div class="mc-card mc-given rv" data-rv="4"><div class="mc-icon mci-given"><i class="fas fa-database"></i></div><div class="mc-title">Given</div><div class="mc-subtitle">The Three Matrices</div><div class="mc-desc">All three are <strong>matrices</strong>, not single vectors. Each row corresponds to one token in the sequence.</div><div class="qkv-def-list"><div class="qkv-def"><div class="qkv-def-icon qdi-q">Q</div><div class="qkv-def-text"><div class="qkv-def-name">Queries</div><div class="qkv-def-desc">"What am I looking for?"</div></div></div><div class="qkv-def"><div class="qkv-def-icon qdi-k">K</div><div class="qkv-def-text"><div class="qkv-def-name">Keys</div><div class="qkv-def-desc">"What do I contain?"</div></div></div><div class="qkv-def"><div class="qkv-def-icon qdi-v">V</div><div class="qkv-def-text"><div class="qkv-def-name">Values</div><div class="qkv-def-desc">"What info do I provide?"</div></div></div><div class="qkv-def"><div class="qkv-def-icon qdi-mat"><i class="fas fa-th" style="font-size:10px"></i></div><div class="qkv-def-text"><div class="qkv-def-name">All are Matrices</div><div class="qkv-def-desc">Shape: <strong style="color:var(--fg)">(n × d<sub>k</sub>)</strong> where n = seq len, d<sub>k</sub> = dim</div></div></div></div></div></div>
+    <div class="math-col"><div class="mc-card mc-formula-break rv" data-rv="5"><div class="mc-icon mci-formula"><i class="fas fa-puzzle-piece"></i></div><div class="mc-title">Formula Breakdown</div><div class="mc-subtitle">Each piece explained</div><div class="fb-list"><div class="fb-item fb-1"><div class="fb-expr">QK<sup>T</sup></div><div class="fb-desc"><strong>Similarity</strong> — Dot product of Query and Key. Measures how much each token "relates" to every other token.</div></div><div class="fb-item fb-2"><div class="fb-expr">/ √d<sub>k</sub></div><div class="fb-desc"><strong>Scaling Factor</strong> — Divides by the square root of the key dimension. Keeps values from getting too large.</div></div><div class="fb-item fb-3"><div class="fb-expr">softmax</div><div class="fb-desc"><strong>Normalization</strong> — Converts raw scores into probabilities (0 to 1). Each row sums to 1 = attention weights.</div></div><div class="fb-item fb-4"><div class="fb-expr">× V</div><div class="fb-desc"><strong>Update Representation</strong> — Multiplies weights by Values. Produces the final context-aware output for each token.</div></div></div></div></div>
+    <div class="math-col"><div class="mc-card mc-why rv" data-rv="6"><div class="mc-icon mci-why"><i class="fas fa-balance-scale-right"></i></div><div class="mc-title">Why Scale?</div><div class="mc-subtitle">Stabilizing Training</div><div class="mc-desc">When dimension <strong>d<sub>k</sub></strong> is large, dot products grow in magnitude, pushing softmax into regions with <strong>tiny gradients</strong>.</div><div class="why-scale-visual"><div class="wsv-title">Effect on Softmax Output</div><div class="wsv-compare"><div class="wsv-col"><div class="wsv-col-label wsv-col-no">Without Scaling</div><div class="wsv-bars"><div class="wsv-bar wsv-no-bar" style="width:98%"><span class="wsv-bar-label">0.99</span></div><div class="wsv-bar wsv-no-bar" style="width:6%;opacity:.5"><span class="wsv-bar-label">0.01</span></div><div class="wsv-bar wsv-no-bar" style="width:2%;opacity:.3"><span class="wsv-bar-label">0.00</span></div><div class="wsv-bar wsv-no-bar" style="width:1%;opacity:.2"><span class="wsv-bar-label">0.00</span></div></div></div><div class="wsv-col"><div class="wsv-col-label wsv-col-yes">With Scaling</div><div class="wsv-bars"><div class="wsv-bar wsv-yes-bar" style="width:52%"><span class="wsv-bar-label">0.52</span></div><div class="wsv-bar wsv-yes-bar" style="width:28%;opacity:.7"><span class="wsv-bar-label">0.28</span></div><div class="wsv-bar wsv-yes-bar" style="width:13%;opacity:.5"><span class="wsv-bar-label">0.13</span></div><div class="wsv-bar wsv-yes-bar" style="width:7%;opacity:.35"><span class="wsv-bar-label">0.07</span></div></div></div></div></div><div class="why-scale-reason"><div class="wsr-icon"><i class="fas fa-exclamation-triangle"></i></div><div class="wsr-text">Without scaling, softmax becomes <strong>extremely peaked</strong> — essentially a one-hot vector. This causes <strong>vanishing gradients</strong> during backpropagation, making learning unstable or stalled.</div></div></div></div>
+  </div>
+</div>
+</div>
+</section>
+
+<!-- ═══ FRAME 6: Visual Summary ═══ -->
+<section class="frame" data-step="5" data-label="VISUAL SUMMARY">
+<div class="frame-inner">
+<div class="sec-title">
+  <div class="step-badge rv" data-rv="0"><i class="fas fa-images"></i> AT A GLANCE</div>
+  <h2 class="rv" data-rv="1">Visual <span class="grad">Summary</span></h2>
+  <p class="rv" data-rv="2">The entire attention mechanism in one flow: from raw embeddings to context-aware representations.</p>
+</div>
+<div class="vs-layout">
+  <div class="vs-pipeline rv rv-scale" data-rv="3">
+    <div class="vs-stage"><div class="vs-stage-card vs-embed"><div class="vs-stage-icon vsi-embed"><i class="fas fa-cubes"></i></div><div class="vs-stage-label">Stage 1</div><div class="vs-stage-title">All Tokens<br>(Embeddings)</div><div class="vs-stage-desc">Each token starts as an <strong>isolated vector</strong> — no awareness of other tokens.</div><div class="vs-blocks"><div class="vs-block vsb-green">The</div><div class="vs-block vsb-green">cat</div><div class="vs-block vsb-green">sat</div><div class="vs-block vsb-green">on</div><div class="vs-block vsb-green">the</div><div class="vs-block vsb-green">mat</div></div><div style="font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted);opacity:.5;text-align:center;margin-top:4px">Independent vectors</div></div></div>
+    <div class="vs-arrow rv" data-rv="4"><div class="vs-arrow-line vsa-green-purple"></div><div class="vs-arrow-head"><i class="fas fa-chevron-right"></i></div><div class="vs-arrow-label">Q · K → Scores</div></div>
+    <div class="vs-stage"><div class="vs-stage-card vs-focus"><div class="vs-eye-wrap"><div class="vs-eye-glow"></div><div class="vs-eye-rays" id="eyeRays"></div><div class="vs-eye"><i class="fas fa-eye"></i></div></div><div class="vs-stage-label">Stage 2</div><div class="vs-stage-title">Attention<br>(Focus)</div><div class="vs-stage-desc"><strong>Find important relationships</strong> between every pair of tokens. Each token asks: "Which other tokens matter most to me?"</div><div style="padding:12px 14px;background:rgba(0,0,0,.18);border-radius:10px;border:1px solid var(--border);width:100%"><div style="font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent2);margin-bottom:8px">Attention Weights</div><div style="display:flex;flex-direction:column;gap:5px" id="vsWeightRows"></div></div></div></div>
+    <div class="vs-arrow rv" data-rv="5"><div class="vs-arrow-line vsa-purple-blue"></div><div class="vs-arrow-head"><i class="fas fa-chevron-right"></i></div><div class="vs-arrow-label">Weights × V</div></div>
+    <div class="vs-stage"><div class="vs-stage-card vs-context"><div class="vs-stage-icon vsi-context"><i class="fas fa-brain"></i></div><div class="vs-stage-label">Stage 3</div><div class="vs-stage-title">New Representations<br>(Context Aware)</div><div class="vs-stage-desc">Each token now carries <strong>rich contextual information</strong> from all other tokens it attended to.</div><div class="vs-blocks"><div class="vs-block vsb-blue">The</div><div class="vs-block vsb-blue">cat</div><div class="vs-block vsb-blue">sat</div><div class="vs-block vsb-blue">on</div><div class="vs-block vsb-blue">the</div><div class="vs-block vsb-blue">mat</div></div><div style="font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted);opacity:.5;text-align:center;margin-top:4px">Context-enriched vectors</div></div></div>
+  </div>
+  <div class="vs-takeaway">
+    <div class="vs-tk vs-tk-1 rv" data-rv="6"><div class="vs-tk-icon vtki-1"><i class="fas fa-cube"></i></div><h4>Embeddings</h4><p>Tokens start as <strong>isolated vectors</strong> — each one knows only itself, nothing about its neighbors.</p></div>
+    <div class="vs-tk vs-tk-2 rv" data-rv="7"><div class="vs-tk-icon vtki-2"><i class="fas fa-eye"></i></div><h4>Attention</h4><p>Each token <strong>queries all others</strong>, computes relevance scores, and focuses on the most important ones.</p></div>
+    <div class="vs-tk vs-tk-3 rv" data-rv="8"><div class="vs-tk-icon vtki-3"><i class="fas fa-brain"></i></div><h4>Context-Aware</h4><p>The result: every token's representation is <strong>enriched with context</strong> from the entire sequence.</p></div>
+  </div>
+</div>
+</div>
+</section>
+
+<!-- ═══ FRAME 7: Key Takeaway & What Comes Next ═══ -->
+<section class="frame" data-step="6" data-label="KEY TAKEAWAY">
+<div class="frame-inner">
+<div class="sec-title">
+  <div class="step-badge rv" data-rv="0"><i class="fas fa-flag-checkered"></i> STEP 5 COMPLETE</div>
+  <h2 class="rv" data-rv="1">Key Takeaway &amp; <span class="grad">What Comes Next</span></h2>
+  <p class="rv" data-rv="2">Let's recap the essential insights from the Attention Mechanism — and preview where we're headed.</p>
+</div>
+
+<div class="outro-layout">
+
+  <div class="outro-two-col">
+
+    <!-- Left: Key Takeaway -->
+    <div class="outro-col">
+      <div class="takeaway-card rv rv-scale" data-rv="3">
+        <div class="tk-icon-row">
+          <div class="tk-medal"><i class="fas fa-medal"></i></div>
+          <div>
+            <div class="tk-icon-title">Key Takeaway</div>
+            <div class="tk-icon-sub">Essential Insights</div>
+          </div>
+        </div>
+        <ul class="tk-list">
+          <li class="tk-item">
+            <div class="tk-num">1</div>
+            <div class="tk-text"><strong>Attention looks at the entire context</strong> and decides which words matter most for understanding each token.</div>
+          </li>
+          <li class="tk-item">
+            <div class="tk-num">2</div>
+            <div class="tk-text"><strong>Relevant words get higher weights</strong> — the model assigns attention scores that reflect true semantic importance.</div>
+          </li>
+          <li class="tk-item">
+            <div class="tk-num">3</div>
+            <div class="tk-text"><strong>It captures deep relationships</strong> — even words far apart in a sentence can strongly influence each other.</div>
+          </li>
+          <li class="tk-item">
+            <div class="tk-num">4</div>
+            <div class="tk-text"><strong>Without attention, long sentences are nearly impossible</strong> to model well — the model would lose critical context.</div>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Right: What Comes Next -->
+    <div class="outro-col">
+      <div class="next-card rv rv-right" data-rv="4">
+        <div class="nc-icon-row">
+          <div class="nc-rocket"><i class="fas fa-rocket"></i></div>
+          <div>
+            <div class="nc-icon-title">What Comes Next?</div>
+            <div class="nc-icon-sub">The Journey Continues</div>
+          </div>
+        </div>
+        <div class="nc-desc">Now that the Transformer has built <strong>context-aware representations</strong> through attention, the next step is to use them to <strong>predict the next token</strong> in the sequence.</div>
+        <div class="nc-steps">
+          <div class="nc-step">
+            <div class="nc-step-dot nc-step-dot-done"></div>
+            <div class="nc-step-label nc-step-label-done">Input</div>
+            <div class="nc-step-num nc-step-num-done">01</div>
+          </div>
+          <div class="nc-step">
+            <div class="nc-step-dot nc-step-dot-done"></div>
+            <div class="nc-step-label nc-step-label-done">Tokenization</div>
+            <div class="nc-step-num nc-step-num-done">02</div>
+          </div>
+          <div class="nc-step">
+            <div class="nc-step-dot nc-step-dot-done"></div>
+            <div class="nc-step-label nc-step-label-done">Embeddings</div>
+            <div class="nc-step-num nc-step-num-done">03</div>
+          </div>
+          <div class="nc-step">
+            <div class="nc-step-dot nc-step-dot-done"></div>
+            <div class="nc-step-label nc-step-label-done">Transformer</div>
+            <div class="nc-step-num nc-step-num-done">04</div>
+          </div>
+          <div class="nc-step">
+            <div class="nc-step-dot nc-step-dot-current"></div>
+            <div class="nc-step-label nc-step-label-current">Attention</div>
+            <div class="nc-step-num nc-step-num-current">05</div>
+          </div>
+          <div class="nc-step">
+            <div class="nc-step-dot nc-step-dot-future"></div>
+            <div class="nc-step-label nc-step-label-future">Next Token Prediction</div>
+            <div class="nc-step-num">06</div>
+          </div>
+        </div>
+        <button class="nc-cta" id="nextStepBtn">
+          Next Step: Step 6
+          <i class="fas fa-arrow-right"></i>
+          <span class="nc-cta-step">Next Token Prediction</span>
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Bottom banner -->
+  <div class="outro-banner rv" data-rv="5">
+    <div class="ob-icon"><i class="fas fa-heart"></i></div>
+    <div>
+      <div class="ob-text"><span class="ob-highlight">Attention</span> is the heart of the Transformer.</div>
+      <div class="ob-sub">It helps the model focus on what truly matters.</div>
+    </div>
+  </div>
+
+</div>
+</div>
+</section>
+
+</main>
+
+<div class="nav-bar nav-show" id="navBar">
+  <button class="nav-btn" id="navPrev" disabled aria-label="Previous"><i class="fas fa-chevron-left"></i></button>
+  <button class="nav-btn" id="navNext" aria-label="Next"><i class="fas fa-chevron-right"></i></button>
+  <div style="width:6px"></div>
+  <button class="nav-dot active" data-goto="0"></button>
+  <button class="nav-dot" data-goto="1"></button>
+  <button class="nav-dot" data-goto="2"></button>
+  <button class="nav-dot" data-goto="3"></button>
+  <button class="nav-dot" data-goto="4"></button>
+  <button class="nav-dot" data-goto="5"></button>
+  <button class="nav-dot" data-goto="6"></button>
+</div>
+<div class="step-counter nav-show" id="stepCounter"><span class="current" id="counterCurrent">01</span> / <span id="counterTotal">07</span></div>
+</div>
+
+<script>
+(function(){var c=document.getElementById('bgCanvas'),ctx=c.getContext('2d');var w,h,pts=[];function resize(){w=c.width=innerWidth;h=c.height=innerHeight}resize();addEventListener('resize',resize);for(var i=0;i<60;i++)pts.push({x:Math.random()*2e3,y:Math.random()*2e3,r:Math.random()*1.2+.3,vx:(Math.random()-.5)*.12,vy:(Math.random()-.5)*.12,a:Math.random()*.06+.01,clr:Math.random()>.5?'0,229,255':'188,19,254'});function draw(){ctx.clearRect(0,0,w,h);for(var i=0;i<pts.length;i++){var p=pts[i];p.x+=p.vx;p.y+=p.vy;if(p.x<0)p.x=w;if(p.x>w)p.x=0;if(p.y<0)p.y=h;if(p.y>h)p.y=0;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle='rgba('+p.clr+','+p.a+')';ctx.fill()}requestAnimationFrame(draw)}draw()})();
+
+// Score Grid (Frame 2)
+(function(){var tokens=['I','love','AI','.'];var scores=[[24,112,18,2],[90,30,80,5],[15,95,22,3],[8,10,12,20]];var cont=document.getElementById('scoreGrid1');if(!cont)return;var hrow=document.createElement('div');hrow.style.cssText='display:flex;gap:2px;margin-bottom:2px';var b=document.createElement('div');b.style.width='32px';hrow.appendChild(b);tokens.forEach(function(t){var c=document.createElement('div');c.className='sg-cell sg-header';c.textContent='K:'+t;hrow.appendChild(c)});cont.appendChild(hrow);scores.forEach(function(row,i){var r=document.createElement('div');r.style.cssText='display:flex;gap:2px;margin-bottom:2px';var l=document.createElement('div');l.style.cssText='width:32px;display:flex;align-items:center;justify-content:center;font-family:"JetBrains Mono",monospace;font-size:8px;color:var(--accent);font-weight:600';l.textContent='Q:'+tokens[i];r.appendChild(l);row.forEach(function(v,j){var c=document.createElement('div');c.className='sg-cell';var a=Math.min(1,v/120);if(i===j){c.style.background='rgba(0,229,255,'+(a*.6)+')';c.style.color='#fff'}else if(v>60){c.style.background='rgba(244,114,182,'+(a*.5)+')';c.style.color='rgba(255,255,255,0.8)'}else if(v>20){c.style.background='rgba(244,114,182,'+(a*.3)+')';c.style.color='rgba(255,255,255,0.5)'}else{c.style.background='rgba(244,114,182,'+(a*.15)+')';c.style.color='rgba(255,255,255,0.25)'}c.textContent=v;r.appendChild(c)});cont.appendChild(r)})})();
+
+// Softmax Row (Frame 2)
+(function(){var probs=[0.05,0.75,0.20,0.00];var colors=['rgba(251,191,36,0.15)','rgba(251,191,36,0.6)','rgba(251,191,36,0.35)','rgba(251,191,36,0.05)'];var cont=document.getElementById('softmaxRow1');if(!cont)return;var lb=document.createElement('div');lb.style.cssText='font-family:"JetBrains Mono",monospace;font-size:10px;color:var(--muted);margin-bottom:8px';lb.textContent='Softmax for Q("I"): ';cont.appendChild(lb);var row=document.createElement('div');row.style.cssText='display:flex;gap:6px;align-items:center;flex-wrap:wrap';probs.forEach(function(p,i){if(i>0){var pl=document.createElement('span');pl.style.cssText='color:var(--muted);opacity:.3;font-size:11px';pl.textContent='+';row.appendChild(pl)}var c=document.createElement('div');c.className='sm-cell';c.style.background=colors[i];c.style.border='1px solid rgba(251,191,36,'+(p*.4)+')';c.style.color=p>.3?'var(--amber)':'var(--muted)';c.textContent=p.toFixed(2);row.appendChild(c)});cont.appendChild(row)})();
+
+// Bar Chart (Frame 3)
+(function(){var data=[{word:'Plants',weight:.42,level:'high'},{word:'sunlight',weight:.18,level:'mid'},{word:'energy',weight:.15,level:'mid'},{word:'them',weight:.10,level:'low'},{word:'convert',weight:.05,level:'low'},{word:'into',weight:.04,level:'low'},{word:'helps',weight:.03,level:'low'},{word:'grow',weight:.03,level:'low'}];var cont=document.getElementById('barChart');if(!cont)return;data.forEach(function(d){var row=document.createElement('div');row.className='bc-row';var lb=document.createElement('div');lb.className='bc-label bc-label-'+d.level;lb.textContent=d.word;var track=document.createElement('div');track.className='bc-track';var bar=document.createElement('div');bar.className='bc-bar bc-bar-'+d.level;bar.style.width='0%';bar.dataset.target=String(d.weight*100);track.appendChild(bar);var val=document.createElement('div');val.className='bc-value bc-value-'+d.level;val.textContent=d.weight.toFixed(2);row.appendChild(lb);row.appendChild(track);row.appendChild(val);cont.appendChild(row)});var obs=new MutationObserver(function(mutations){mutations.forEach(function(m){if(m.type==='attributes'&&m.attributeName==='class'){var frame=document.querySelectorAll('.frame')[2];if(frame&&frame.classList.contains('active')){setTimeout(function(){cont.querySelectorAll('.bc-bar').forEach(function(b){b.style.width=b.dataset.target+'%'})},400)}}})});document.querySelectorAll('.frame').forEach(function(f){obs.observe(f,{attributes:true})})})();
+
+// Attention Type Grids (Frame 4)
+(function(){
+  var selfCont=document.getElementById('selfGrid');if(selfCont){var vals=[[1,.6,.3,.1],[.4,1,.5,.2],[.2,.5,1,.3],[.1,.3,.4,1]];var toks=['A','B','C','D'];var hr=document.createElement('div');hr.style.cssText='display:flex;gap:2px;margin-bottom:2px';var bl=document.createElement('div');bl.style.cssText='width:22px';hr.appendChild(bl);toks.forEach(function(t){var c=document.createElement('div');c.className='mv-cell';c.style.cssText='font-size:7px;color:var(--muted);opacity:.4';c.textContent=t;hr.appendChild(c)});selfCont.appendChild(hr);vals.forEach(function(row,i){var r=document.createElement('div');r.style.cssText='display:flex;gap:2px;margin-bottom:2px';var l=document.createElement('div');l.style.cssText='width:22px;display:flex;align-items:center;justify-content:center;font-family:"JetBrains Mono",monospace;font-size:7px;color:var(--accent);opacity:.5';l.textContent=toks[i];r.appendChild(l);row.forEach(function(v,j){var c=document.createElement('div');c.className='mv-cell';if(i===j)c.className='mv-cell-full';else if(v>.4)c.className='mv-cell-med';else c.className='mv-cell-low';c.textContent=v.toFixed(1);r.appendChild(c)});selfCont.appendChild(r)})}
+  var maskCont=document.getElementById('maskedGrid');if(maskCont){var toks2=['A','B','C','D'];var mvals=[[1,0,0,0],[.6,1,0,0],[.3,.5,1,0],[.1,.2,.4,1]];var hr2=document.createElement('div');hr2.style.cssText='display:flex;gap:2px;margin-bottom:2px';var bl2=document.createElement('div');bl2.style.cssText='width:22px';hr2.appendChild(bl2);toks2.forEach(function(t){var c=document.createElement('div');c.className='mv-cell';c.style.cssText='font-size:7px;color:var(--muted);opacity:.4';c.textContent=t;hr2.appendChild(c)});maskCont.appendChild(hr2);mvals.forEach(function(row,i){var r=document.createElement('div');r.style.cssText='display:flex;gap:2px;margin-bottom:2px';var l=document.createElement('div');l.style.cssText='width:22px;display:flex;align-items:center;justify-content:center;font-family:"JetBrains Mono",monospace;font-size:7px;color:var(--amber);opacity:.5';l.textContent=toks2[i];r.appendChild(l);row.forEach(function(v,j){var c=document.createElement('div');if(j>i){c.className='mv-cell-masked'}else if(i===j){c.className='mv-cell';c.style.background='rgba(251,191,36,.3)';c.style.color='rgba(255,255,255,.8)'}else if(v>.4){c.className='mv-cell';c.style.background='rgba(251,191,36,.15)';c.style.color='rgba(255,255,255,.5)'}else{c.className='mv-cell';c.style.background='rgba(251,191,36,.06)';c.style.color='rgba(255,255,255,.2)'}c.textContent=j>i?'':v.toFixed(1);r.appendChild(c)});maskCont.appendChild(r)})}
+  var crossCont=document.getElementById('crossGrid');if(crossCont){var src=['EN1','EN2','EN3'];var tgt=['DE1','DE2','DE3'];var cvals=[[.7,.2,.1],[.15,.6,.25],[.1,.3,.8]];var hr3=document.createElement('div');hr3.style.cssText='display:flex;gap:2px;margin-bottom:2px';var bl3=document.createElement('div');bl3.style.cssText='width:28px';hr3.appendChild(bl3);src.forEach(function(t){var c=document.createElement('div');c.className='mv-cell';c.style.cssText='font-size:7px;color:var(--accent2);opacity:.5';c.textContent=t;hr3.appendChild(c)});crossCont.appendChild(hr3);cvals.forEach(function(row,i){var r=document.createElement('div');r.style.cssText='display:flex;gap:2px;margin-bottom:2px';var l=document.createElement('div');l.style.cssText='width:28px;display:flex;align-items:center;justify-content:center;font-family:"JetBrains Mono",monospace;font-size:7px;color:var(--accent);opacity:.5';l.textContent=tgt[i];r.appendChild(l);row.forEach(function(v,j){var c=document.createElement('div');if(v>.5)c.className='mv-cell-cross-src';else if(v>.2)c.className='mv-cell-cross-tgt';else c.className='mv-cell-cross-empty';c.textContent=v.toFixed(1);r.appendChild(c)});crossCont.appendChild(r)})}
+})();
+
+// Visual Summary: Eye Rays + Weight Bars (Frame 6)
+(function(){var raysCont=document.getElementById('eyeRays');if(raysCont){for(var i=0;i<12;i++){var angle=(360/12)*i;var ray=document.createElement('div');ray.className='vs-ray';ray.style.transform='translate(-50%,-50%) rotate('+angle+'deg) translateY(-42px)';ray.style.opacity=0.15+Math.random()*0.25;ray.style.height=(12+Math.random()*10)+'px';raysCont.appendChild(ray)}}
+var wCont=document.getElementById('vsWeightRows');if(wCont){var data=[{t:'The',w:.15},{t:'cat',w:.30},{t:'sat',w:.35},{t:'mat',w:.20}];data.forEach(function(d){var row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:6px';var lb=document.createElement('span');lb.style.cssText='font-family:"JetBrains Mono",monospace;font-size:9px;color:var(--muted);min-width:28px;text-align:right';lb.textContent=d.t;var track=document.createElement('div');track.style.cssText='flex:1;height:6px;background:rgba(0,0,0,.3);border-radius:3px;overflow:hidden';var bar=document.createElement('div');bar.style.cssText='height:100%;border-radius:3px;background:linear-gradient(90deg,var(--accent2),var(--pink));width:'+String(d.w*100)+'%';track.appendChild(bar);var val=document.createElement('span');val.style.cssText='font-family:"JetBrains Mono",monospace;font-size:8px;color:var(--muted);min-width:26px';val.textContent=d.w.toFixed(2);row.appendChild(lb);row.appendChild(track);row.appendChild(val);wCont.appendChild(row)})}})();
+
+// Next Step button
+document.getElementById('nextStepBtn').addEventListener('click',function(){alert('🚀 Proceeding to Step 6: Next Token Prediction')});
+
+var navBar=document.getElementById('navBar'),stepCounter=document.getElementById('stepCounter'),stageEl=document.getElementById('stage');
+var counterCurrent=document.getElementById('counterCurrent'),counterTotal=document.getElementById('counterTotal');
+var topbarStep=document.getElementById('topbarStep');
+var frames=document.querySelectorAll('.frame'),dots=document.querySelectorAll('.nav-dot');
+var prevBtn=document.getElementById('navPrev'),nextBtn=document.getElementById('navNext');
+var curStep=0,totalSteps=frames.length,transitioning=false;
+counterTotal.textContent=String(totalSteps).padStart(2,'0');
+
+var navHideTO;
+function showNav(){clearTimeout(navHideTO);navBar.classList.add('nav-show');stepCounter.classList.add('nav-show')}
+function schedHide(){navHideTO=setTimeout(function(){navBar.classList.remove('nav-show');stepCounter.classList.remove('nav-show')},700)}
+stageEl.addEventListener('mousemove',function(e){if(innerHeight-e.clientY<90)showNav();else schedHide()});
+navBar.addEventListener('mouseenter',showNav);navBar.addEventListener('mouseleave',schedHide);
+stepCounter.addEventListener('mouseenter',showNav);stepCounter.addEventListener('mouseleave',schedHide);
+
+function goToStep(idx,revealAll){
+  if(transitioning||idx===curStep||idx<0||idx>=totalSteps)return;transitioning=true;
+  var oldF=frames[curStep],newF=frames[idx],fwd=idx>curStep;
+  oldF.querySelectorAll('.rv.revealed').forEach(function(el){el.classList.remove('revealed')});oldF.classList.remove('active');
+  if(curStep===2){document.querySelectorAll('#barChart .bc-bar').forEach(function(b){b.style.width='0%'})}
+  newF.style.transition='none';newF.style.opacity='0';newF.style.transform=fwd?'translateX(80px)':'translateX(-80px)';
+  void newF.offsetHeight;newF.style.transition='';newF.style.opacity='';newF.style.transform='';newF.classList.add('active');
+  if(revealAll||!fwd){setTimeout(function(){newF.querySelectorAll('.rv').forEach(function(el){el.classList.add('revealed')});transitioning=false},300)}
+  else{setTimeout(function(){revealNext();transitioning=false},300)}
+  curStep=idx;updateNav();
+}
+
+function revealNext(){
+  var frame=frames[curStep];
+  var rvEls=Array.from(frame.querySelectorAll('.rv:not(.revealed)'));
+  rvEls.sort(function(a,b){return parseInt(a.dataset.rv||0)-parseInt(b.dataset.rv||0)});
+  if(rvEls.length>0){rvEls[0].classList.add('revealed');return true}
+  return false;
+}
+
+function updateNav(){
+  dots.forEach(function(d,i){d.classList.toggle('active',i===curStep)});
+  prevBtn.disabled=curStep===0;
+  nextBtn.disabled=curStep===totalSteps-1&&frames[curStep].querySelectorAll('.rv:not(.revealed)').length===0;
+  topbarStep.textContent=frames[curStep].dataset.label||'';
+  counterCurrent.textContent=String(curStep+1).padStart(2,'0');
+}
+
+nextBtn.addEventListener('click',function(){if(!revealNext())goToStep(curStep+1);updateNav()});
+prevBtn.addEventListener('click',function(){goToStep(curStep-1)});
+dots.forEach(function(d){d.addEventListener('click',function(){goToStep(parseInt(d.dataset.goto),parseInt(d.dataset.goto)<curStep)})});
+addEventListener('keydown',function(e){
+  if(e.key==='ArrowRight'||e.key==='ArrowDown'){if(!revealNext())goToStep(curStep+1);updateNav()}
+  if(e.key==='ArrowLeft'||e.key==='ArrowUp')goToStep(curStep-1);
+});
+
+window.addEventListener('load',function(){
+  var frame0rv=Array.from(frames[0].querySelectorAll('.rv'));
+  frame0rv.sort(function(a,b){return parseInt(a.dataset.rv||0)-parseInt(b.dataset.rv||0)});
+  frame0rv.forEach(function(el,i){setTimeout(function(){el.classList.add('revealed')},250+i*160)});
+});
+</script>
+</body>
+</html>

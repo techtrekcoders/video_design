@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Step 3: Embeddings - How LLM Works</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+<style>
+:root{--bg:#070b14;--card:#0f1629;--card2:#172040;--border:#253256;--fg:#e8edf8;--muted:#8899bb;--accent:#bc13fe;--accent-dim:rgba(188,19,254,.1);--accent-border:rgba(188,19,254,.25);--cyan:#00e5ff;--cyan-dim:rgba(0,229,255,.08);--cyan-border:rgba(0,229,255,.2);--green:#00ff9d;--green-dim:rgba(0,255,157,.08);--green-border:rgba(0,255,157,.2);--orange:#ff8a00;--orange-dim:rgba(255,138,0,.08);--orange-border:rgba(255,138,0,.2);--step-future:#3a4a6b;--royalty:#e879f9;--animal:#22d3ee;--vehicle:#f59e0b;--action:#4ade80}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--fg);font-family:'Space Grotesk',sans-serif}
+.bg-canvas{position:fixed;inset:0;z-index:0;pointer-events:none}
+.app{position:relative;z-index:1;height:100vh;display:flex;flex-direction:column}
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:14px 32px;border-bottom:1px solid var(--border);background:rgba(7,11,20,.92);backdrop-filter:blur(20px);flex-shrink:0;z-index:5}
+.topbar-left{display:flex;align-items:center;gap:10px;font-weight:700;font-size:13px;letter-spacing:1.5px;text-transform:uppercase}
+.topbar-left i{color:var(--accent);font-size:15px}
+.topbar-right{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);letter-spacing:1px;transition:color .3s}
+.stage{flex:1;position:relative;overflow:hidden}
+.frame{position:absolute;inset:0;display:flex;justify-content:center;align-items:flex-start;pointer-events:none;opacity:0;transform:translateX(60px);transition:opacity .65s cubic-bezier(.22,1,.36,1),transform .65s cubic-bezier(.22,1,.36,1);overflow-y:auto;overflow-x:hidden}
+.frame.active{pointer-events:auto;opacity:1;transform:translateX(0)}
+.frame-inner{width:100%;max-width:1100px;padding:36px 40px 80px;display:flex;flex-direction:column;gap:32px;align-items:center}
+.rv{opacity:0;transform:translateY(24px);filter:blur(4px);transition:opacity .8s cubic-bezier(.22,1,.36,1),transform .8s cubic-bezier(.22,1,.36,1),filter .8s cubic-bezier(.22,1,.36,1)}
+.rv.revealed{opacity:1;transform:translateY(0);filter:blur(0)}
+.rv-scale{transform:scale(.92);filter:blur(4px)}.rv-scale.revealed{transform:scale(1);filter:blur(0)}
+.rv-right{transform:translateX(36px);filter:blur(4px)}.rv-right.revealed{transform:translateX(0);filter:blur(0)}
+.rv-left{transform:translateX(-36px);filter:blur(4px)}.rv-left.revealed{transform:translateX(0);filter:blur(0)}
+
+/* Shared */
+.step-badge{display:inline-flex;align-items:center;gap:8px;font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--accent);border:1px solid var(--accent-border);padding:6px 18px;border-radius:100px;background:var(--accent-dim);margin-bottom:22px}
+.step-badge i{font-size:10px}
+.sec-title{text-align:center;margin-bottom:0}
+.sec-title h2{font-size:clamp(28px,4vw,48px);font-weight:800;line-height:1;letter-spacing:-1px;margin-bottom:10px}
+.sec-title h2 .grad{background:linear-gradient(135deg,var(--accent),var(--cyan));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.sec-title p{font-size:15px;color:var(--muted);line-height:1.5;max-width:620px;margin:0 auto}
+.note-box{display:flex;gap:12px;align-items:flex-start;border-radius:12px;padding:14px 18px;width:100%}
+.nb-amber{background:rgba(255,138,0,.05);border:1px solid rgba(255,138,0,.18)}
+.nb-amber .nb-icon{background:rgba(255,138,0,.12);color:var(--orange);border:1px solid rgba(255,138,0,.22)}
+.nb-purple{background:rgba(188,19,254,.05);border:1px solid rgba(188,19,254,.18)}
+.nb-purple .nb-icon{background:rgba(188,19,254,.12);color:var(--accent);border:1px solid rgba(188,19,254,.22)}
+.nb-icon{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0}
+.nb-text{font-size:12.5px;color:var(--muted);line-height:1.55}
+.nb-text strong{color:var(--fg)}
+
+/* F1 */
+.hero{width:100%;display:flex;flex-direction:column;align-items:center;text-align:center}
+.hero-title{font-size:clamp(44px,6.5vw,80px);font-weight:800;line-height:.9;margin-bottom:16px;letter-spacing:-2.5px}
+.hero-title .grad{background:linear-gradient(135deg,var(--accent),var(--cyan));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.hero-subtitle{font-size:clamp(17px,2.2vw,22px);color:var(--cyan);font-weight:600;margin-bottom:22px;line-height:1.3}
+.hero-desc{font-size:15.5px;color:var(--muted);line-height:1.65;max-width:680px}
+.hero-desc strong{color:var(--fg)}
+.journey-mini{display:flex;align-items:center;justify-content:center;gap:0;margin-bottom:32px;flex-wrap:wrap}
+.jm-step{font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:600;letter-spacing:1px;padding:6px 12px;border-radius:6px;border:1px solid transparent;white-space:nowrap;transition:all .3s}
+.jm-conn{width:24px;height:2px;background:var(--border);position:relative;overflow:hidden;border-radius:1px}
+.jm-conn::after{content:'';position:absolute;inset:0;border-radius:1px}
+.jm-done{color:var(--green);background:var(--green-dim);border-color:var(--green-border)}
+.jm-done-conn::after{background:var(--green);opacity:.4}
+.jm-current{color:var(--accent);background:var(--accent-dim);border-color:var(--accent-border);box-shadow:0 0 14px rgba(188,19,254,.2);animation:miniPulse 2.5s ease-in-out infinite}
+.jm-active-conn::after{background:var(--accent);animation:connFlow 1.8s ease-in-out infinite}
+.jm-future{color:var(--step-future);background:rgba(255,255,255,.02);border-color:rgba(255,255,255,.06);opacity:.5}
+.jm-future-conn{opacity:.3}
+@keyframes miniPulse{0%,100%{box-shadow:0 0 14px rgba(188,19,254,.2)}50%{box-shadow:0 0 24px rgba(188,19,254,.35)}}
+@keyframes connFlow{0%{opacity:.3;transform:scaleX(.4) translateX(-100%)}50%{opacity:1;transform:scaleX(1) translateX(0)}100%{opacity:.3;transform:scaleX(.4) translateX(100%)}}
+.cards-row{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.info-card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:30px 26px;position:relative;overflow:hidden;transition:transform .4s,border-color .4s,box-shadow .4s;display:flex;flex-direction:column}
+.info-card:hover{transform:translateY(-5px);box-shadow:0 16px 44px rgba(0,0,0,.3)}
+.info-card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px}
+.card-what{border-color:rgba(188,19,254,.12)}.card-what:hover{border-color:rgba(188,19,254,.3)}
+.card-what::before{background:linear-gradient(90deg,var(--accent),rgba(188,19,254,.3))}
+.card-what .ic-icon{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.card-what .ic-label{color:var(--accent)}
+.card-why{border-color:rgba(0,229,255,.12)}.card-why:hover{border-color:rgba(0,229,255,.3)}
+.card-why::before{background:linear-gradient(90deg,var(--cyan),rgba(0,229,255,.3))}
+.card-why .ic-icon{background:var(--cyan-dim);color:var(--cyan);border:1px solid var(--cyan-border)}
+.card-why .ic-label{color:var(--cyan)}
+.ic-header{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+.ic-icon{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
+.ic-title{font-size:18px;font-weight:700;color:var(--fg)}
+.ic-label{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;font-weight:600}
+.ic-desc{font-size:14px;color:var(--muted);line-height:1.6;margin-bottom:20px}
+.ic-desc strong{color:var(--fg)}
+.feat-list{list-style:none;display:flex;flex-direction:column;gap:14px}
+.feat-list li{display:flex;gap:12px;align-items:flex-start;font-size:13.5px;color:var(--muted);line-height:1.5}
+.feat-icon{width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0;margin-top:1px}
+.fi-purple{background:var(--accent-dim);color:var(--accent);border:1px solid rgba(188,19,254,.15)}
+.feat-list li strong{color:var(--fg)}
+.reason-list{list-style:none;display:flex;flex-direction:column;gap:12px;counter-reset:reason}
+.reason-list li{display:flex;gap:12px;align-items:flex-start;font-size:13.5px;color:var(--muted);line-height:1.5;counter-increment:reason}
+.reason-num{width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;flex-shrink:0;margin-top:1px;background:var(--cyan-dim);color:var(--cyan);border:1px solid rgba(0,229,255,.15)}
+.reason-list li strong{color:var(--fg)}
+
+/* F2 */
+.steps-flow{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.sf-card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:24px 22px;position:relative;overflow:hidden;transition:transform .4s,border-color .4s,box-shadow .4s;display:flex;flex-direction:column}
+.sf-card:hover{transform:translateY(-4px);box-shadow:0 12px 36px rgba(0,0,0,.25)}
+.sf-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.sf-card.step-1::before{background:var(--orange)}.sf-card.step-1{border-color:rgba(255,138,0,.12)}.sf-card.step-1:hover{border-color:rgba(255,138,0,.3)}
+.sf-card.step-2::before{background:var(--accent)}.sf-card.step-2{border-color:rgba(188,19,254,.12)}.sf-card.step-2:hover{border-color:rgba(188,19,254,.3)}
+.sf-card.step-3::before{background:var(--cyan)}.sf-card.step-3{border-color:rgba(0,229,255,.12)}.sf-card.step-3:hover{border-color:rgba(0,229,255,.3)}
+.sf-card.step-4::before{background:var(--green)}.sf-card.step-4{border-color:rgba(0,255,157,.12)}.sf-card.step-4:hover{border-color:rgba(0,255,157,.3)}
+.sf-header{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.sf-num{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:800;flex-shrink:0}
+.step-1 .sf-num{background:var(--orange-dim);color:var(--orange);border:1px solid var(--orange-border)}
+.step-2 .sf-num{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.step-3 .sf-num{background:var(--cyan-dim);color:var(--cyan);border:1px solid var(--cyan-border)}
+.step-4 .sf-num{background:var(--green-dim);color:var(--green);border:1px solid var(--green-border)}
+.sf-label{font-size:14px;font-weight:700;color:var(--fg)}
+.sf-sublabel{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;margin-top:1px}
+.step-1 .sf-sublabel{color:var(--orange)}.step-2 .sf-sublabel{color:var(--accent)}.step-3 .sf-sublabel{color:var(--cyan)}.step-4 .sf-sublabel{color:var(--green)}
+.sf-desc{font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:16px}
+.sf-desc strong{color:var(--fg)}
+.token-chips{display:flex;gap:8px;flex-wrap:wrap}
+.token-chip{font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:600;padding:7px 13px;border-radius:7px;cursor:pointer;transition:all .3s;border:1px solid var(--border);background:rgba(0,0,0,.2);color:var(--fg)}
+.token-chip:hover,.token-chip.active{border-color:var(--orange);background:var(--orange-dim);color:var(--orange);box-shadow:0 0 12px rgba(255,138,0,.12)}
+.matrix-wrap{background:rgba(0,0,0,.25);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.m-row{display:flex;align-items:center;gap:0;font-family:'JetBrains Mono',monospace;font-size:11px;transition:background .3s}
+.m-row.highlight{background:rgba(188,19,254,.1)}
+.m-row-header{color:var(--muted);font-size:10px;letter-spacing:1px;border-bottom:1px solid var(--border)}
+.m-cell{padding:5px 8px;text-align:center;color:rgba(255,255,255,.25);min-width:48px;border-right:1px solid rgba(255,255,255,.03)}
+.m-row.highlight .m-cell{color:rgba(188,19,254,.6)}
+.m-row-header .m-cell{color:var(--muted);font-weight:600;opacity:.5}
+.m-id{padding:5px 10px;text-align:right;color:var(--muted);min-width:52px;border-right:1px solid rgba(255,255,255,.05);font-weight:600}
+.m-row.highlight .m-id{color:var(--accent)}
+.m-row-header .m-id{opacity:.4}
+.dense-vecs{display:flex;flex-direction:column;gap:8px}
+.dv-row{display:flex;align-items:center;gap:10px;font-family:'JetBrains Mono',monospace;font-size:11px;padding:8px 12px;background:rgba(0,0,0,.18);border-radius:8px;border-left:3px solid var(--cyan);transition:all .3s}
+.dv-row.hl{background:rgba(0,229,255,.06);border-left-color:var(--cyan);box-shadow:0 0 10px rgba(0,229,255,.08)}
+.dv-id{color:var(--muted);min-width:48px;text-align:right;font-weight:600}
+.dv-row.hl .dv-id{color:var(--cyan)}
+.dv-bracket{color:rgba(255,255,255,.15)}
+.dv-row.hl .dv-bracket{color:rgba(0,229,255,.3)}
+.dv-vals{color:var(--cyan);opacity:.55;letter-spacing:.5px}
+.dv-row.hl .dv-vals{opacity:1}
+.dv-ell{color:var(--muted);opacity:.3;margin-left:4px}
+.dv-row.hl .dv-ell{opacity:.6}
+.transformer-vis{display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px;background:rgba(0,0,0,.2);border-radius:12px;border:1px solid rgba(0,255,157,.1)}
+.tv-icon{width:56px;height:56px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:22px;background:var(--green-dim);color:var(--green);border:1px solid var(--green-border);box-shadow:0 0 20px rgba(0,255,157,.12)}
+.tv-text{font-size:12px;color:var(--muted);text-align:center;line-height:1.5}
+.tv-text strong{color:var(--fg)}
+
+/* F3 */
+.frame3-layout{width:100%;display:grid;grid-template-columns:1fr 280px;gap:28px;align-items:stretch}
+.viz-container{position:relative;background:var(--card);border:1px solid var(--border);border-radius:20px;overflow:hidden;min-height:480px}
+.viz-canvas{position:absolute;inset:0}
+.viz-axis{position:absolute;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);opacity:.5;letter-spacing:1px;pointer-events:none}
+.viz-axis-x{bottom:14px;left:50%;transform:translateX(-50%)}
+.viz-axis-y{top:50%;left:14px;transform:translateY(-50%) rotate(-90deg);transform-origin:center}
+.viz-label-tl{position:absolute;top:14px;left:16px;font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);opacity:.4;pointer-events:none}
+.viz-pt{position:absolute;width:16px;height:16px;border-radius:50%;transform:translate(-50%,-50%);cursor:pointer;transition:transform .3s,box-shadow .3s;z-index:3;border:2px solid rgba(255,255,255,.15)}
+.viz-pt:hover{transform:translate(-50%,-50%) scale(1.7);z-index:5}
+.viz-pt-label{position:absolute;font-size:11px;font-weight:600;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .25s;z-index:4;text-shadow:0 1px 6px rgba(0,0,0,.8)}
+.viz-pt:hover~.viz-pt-label{opacity:1}
+.viz-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+.viz-ellipse{fill:none;stroke-width:1.5;stroke-dasharray:6,4;opacity:.18;transition:opacity .3s}
+.viz-cluster-label{position:absolute;font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;pointer-events:none;opacity:.25;z-index:2}
+.viz-panel{display:flex;flex-direction:column;gap:20px}
+.viz-panel-card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:24px 20px;position:relative;overflow:hidden}
+.viz-panel-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.vpc-legend::before{background:linear-gradient(90deg,var(--royalty),var(--animal),var(--vehicle),var(--action))}
+.vpc-insight::before{background:linear-gradient(90deg,var(--accent),var(--cyan))}
+.vpc-title{font-size:14px;font-weight:700;color:var(--fg);margin-bottom:16px}
+.legend-list{list-style:none;display:flex;flex-direction:column;gap:14px}
+.legend-item{display:flex;align-items:center;gap:10px;cursor:pointer;transition:opacity .3s}
+.legend-item:hover{opacity:.8}
+.legend-dot{width:14px;height:14px;border-radius:50%;flex-shrink:0;border:2px solid rgba(255,255,255,.1)}
+.legend-info{display:flex;flex-direction:column;gap:2px}
+.legend-name{font-size:12.5px;font-weight:700;color:var(--fg)}
+.legend-words{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted)}
+.ld-royalty{background:var(--royalty);border-color:rgba(232,121,249,.3);box-shadow:0 0 8px rgba(232,121,249,.2)}
+.ld-animal{background:var(--animal);border-color:rgba(34,211,238,.3);box-shadow:0 0 8px rgba(34,211,238,.2)}
+.ld-vehicle{background:var(--vehicle);border-color:rgba(245,158,11,.3);box-shadow:0 0 8px rgba(245,158,11,.2)}
+.ld-action{background:var(--action);border-color:rgba(74,222,128,.3);box-shadow:0 0 8px rgba(74,222,128,.2)}
+.insight-text{font-size:13px;color:var(--muted);line-height:1.6}
+.insight-text strong{color:var(--fg)}
+.insight-highlight{display:flex;align-items:center;gap:10px;margin-top:14px;padding:12px 14px;background:rgba(188,19,254,.06);border:1px solid rgba(188,19,254,.15);border-radius:10px;font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--fg)}
+.ih-eq{color:var(--accent)}.ih-op{color:var(--muted);opacity:.5}.ih-res{color:var(--cyan)}
+
+/* F4 */
+.walk-layout{width:100%;display:flex;flex-direction:column;gap:0}
+.walk-step{display:grid;grid-template-columns:56px 1fr;gap:20px;align-items:stretch;position:relative}
+.walk-step-line{position:absolute;left:27px;top:0;bottom:0;width:2px;background:var(--border)}
+.walk-step-line::after{content:'';position:absolute;inset:0;background:var(--accent);opacity:0;transition:opacity .4s}
+.walk-step.ws-active .walk-step-line::after{opacity:1;animation:lineGlow 2s ease-in-out infinite}
+@keyframes lineGlow{0%,100%{opacity:.3}50%{opacity:.8}}
+.ws-node{position:relative;z-index:2;width:56px;height:56px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:20px;transition:all .4s}
+.ws-1 .ws-node{background:var(--orange-dim);color:var(--orange);border:1px solid var(--orange-border)}
+.ws-2 .ws-node{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.ws-3 .ws-node{background:var(--cyan-dim);color:var(--cyan);border:1px solid var(--cyan-border)}
+.ws-4 .ws-node{background:var(--green-dim);color:var(--green);border:1px solid var(--green-border)}
+.walk-step.ws-active .ws-node{box-shadow:0 0 20px rgba(188,19,254,.2)}
+.ws-content{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:22px 24px;position:relative;overflow:hidden}
+.ws-content::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;opacity:.5}
+.walk-step.ws-active .ws-content::before{opacity:1}
+.ws-1 .ws-content::before{background:var(--orange)}
+.ws-2 .ws-content::before{background:var(--accent)}
+.ws-3 .ws-content::before{background:var(--cyan)}
+.ws-4 .ws-content::before{background:var(--green)}
+.ws-header{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.ws-num{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;width:26px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center}
+.ws-1 .ws-num{background:var(--orange-dim);color:var(--orange);border:1px solid rgba(255,138,0,.2)}
+.ws-2 .ws-num{background:var(--accent-dim);color:var(--accent);border:1px solid rgba(188,19,254,.2)}
+.ws-3 .ws-num{background:var(--cyan-dim);color:var(--cyan);border:1px solid rgba(0,229,255,.2)}
+.ws-4 .ws-num{background:var(--green-dim);color:var(--green);border:1px solid rgba(0,255,157,.2)}
+.ws-title{font-size:16px;font-weight:700;color:var(--fg)}
+.ws-subtitle{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;margin-top:1px}
+.ws-1 .ws-subtitle{color:var(--orange)}.ws-2 .ws-subtitle{color:var(--accent)}.ws-3 .ws-subtitle{color:var(--cyan)}.ws-4 .ws-subtitle{color:var(--green)}
+.ws-desc{font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:14px}
+.ws-desc strong{color:var(--fg)}
+.input-text-box{background:rgba(255,138,0,.05);border:1px solid rgba(255,138,0,.15);border-radius:12px;padding:16px 20px;font-size:18px;font-weight:600;color:var(--fg);line-height:1.4}
+.input-text-box .cursor{display:inline-block;width:2px;height:20px;background:var(--orange);margin-left:4px;animation:blink 1s step-end infinite;vertical-align:text-bottom}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+.token-id-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tid-chip{font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:600;padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:rgba(0,0,0,.2);color:var(--fg)}
+.tid-chip .tid-word{font-size:10px;opacity:.4;margin-left:6px}
+.tid-bracket{color:var(--muted);opacity:.3;font-family:'JetBrains Mono',monospace;font-size:14px}
+.tid-comma{color:var(--muted);opacity:.2;font-size:14px}
+.embed-grid{display:flex;flex-direction:column;gap:6px}
+.eg-row{display:flex;align-items:center;gap:8px;font-family:'JetBrains Mono',monospace;font-size:11px;padding:6px 10px;background:rgba(0,0,0,.15);border-radius:7px}
+.eg-token{min-width:64px;font-weight:700;color:var(--cyan);font-size:12px}
+.eg-bracket{color:rgba(0,229,255,.25)}
+.eg-vals{color:var(--cyan);opacity:.5;letter-spacing:.3px}
+.eg-ell{color:var(--muted);opacity:.25;margin-left:2px}
+.ready-box{display:flex;align-items:center;gap:16px;padding:18px 20px;background:rgba(0,255,157,.04);border:1px solid rgba(0,255,157,.12);border-radius:14px}
+.ready-icon{width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:20px;background:var(--green-dim);color:var(--green);border:1px solid var(--green-border);flex-shrink:0;animation:readyPulse 2.5s ease-in-out infinite}
+@keyframes readyPulse{0%,100%{box-shadow:0 0 20px rgba(0,255,157,.1)}50%{box-shadow:0 0 32px rgba(0,255,157,.2)}}
+.ready-text{font-size:13px;color:var(--muted);line-height:1.5}
+.ready-text strong{color:var(--fg)}
+.walk-arrow{display:flex;justify-content:center;padding:4px 0}
+.walk-arrow i{color:var(--border);font-size:12px;opacity:.3}
+
+/* F5 */
+.em-layout{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:start}
+.em-visual{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:24px;position:relative;overflow:hidden}
+.em-visual::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--accent),var(--cyan))}
+.em-visual-title{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:16px;display:flex;align-items:center;gap:6px}
+.em-visual-title i{font-size:11px;color:var(--accent)}
+.em-matrix{background:rgba(0,0,0,.3);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.em-row{display:flex;align-items:center;font-family:'JetBrains Mono',monospace;font-size:11px;transition:background .35s;cursor:pointer;border-bottom:1px solid rgba(255,255,255,.02)}
+.em-row:last-child{border-bottom:none}
+.em-row.em-header{cursor:default;border-bottom:1px solid var(--border)}
+.em-row.em-header .em-cell{color:var(--muted);font-weight:600;opacity:.5;font-size:10px;letter-spacing:1px}
+.em-row.em-header .em-rid{opacity:.35}
+.em-row.em-highlight{background:rgba(188,19,254,.1)}
+.em-row.em-highlight .em-cell{color:rgba(188,19,254,.65)}
+.em-row.em-highlight .em-rid{color:var(--accent)}
+.em-row:hover:not(.em-header){background:rgba(188,19,254,.06)}
+.em-rid{width:56px;padding:7px 10px;text-align:right;color:var(--muted);font-weight:600;border-right:1px solid rgba(255,255,255,.04);flex-shrink:0;transition:color .3s}
+.em-cell{padding:7px 9px;text-align:center;color:rgba(255,255,255,.2);min-width:52px;transition:color .3s}
+.em-ell{color:var(--muted);opacity:.2;padding:7px 6px;font-size:10px}
+.em-retrieved{margin-top:16px;background:rgba(0,0,0,.25);border:1px solid var(--accent-border);border-radius:12px;padding:16px 18px;opacity:0;transform:translateY(8px);transition:opacity .4s,transform .4s}
+.em-retrieved.visible{opacity:1;transform:translateY(0)}
+.em-retrieved-label{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--accent);margin-bottom:10px;display:flex;align-items:center;gap:6px}
+.em-vec-row{display:flex;align-items:center;gap:8px;font-family:'JetBrains Mono',monospace;font-size:12px;flex-wrap:wrap}
+.em-vec-val{padding:4px 8px;background:rgba(188,19,254,.08);border:1px solid rgba(188,19,254,.15);border-radius:5px;color:var(--fg)}
+.em-vec-ell{color:var(--muted);opacity:.4;font-size:11px}
+.em-info{display:flex;flex-direction:column;gap:20px}
+.em-desc-card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:24px 22px;position:relative;overflow:hidden}
+.em-desc-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--accent),var(--cyan))}
+.em-desc-text{font-size:14.5px;color:var(--muted);line-height:1.6}
+.em-desc-text strong{color:var(--fg)}
+.em-prop{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px 18px;position:relative;overflow:hidden;transition:transform .4s,border-color .4s,box-shadow .4s}
+.em-prop:hover{transform:translateY(-3px);box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.em-prop::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.em-prop-1::before{background:var(--accent)}.em-prop-1:hover{border-color:rgba(188,19,254,.25)}
+.em-prop-2::before{background:var(--cyan)}.em-prop-2:hover{border-color:rgba(0,229,255,.25)}
+.em-prop-3::before{background:var(--green)}.em-prop-3:hover{border-color:rgba(0,255,157,.25)}
+.em-prop-header{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.em-prop-icon{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
+.epi-1{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.epi-2{background:var(--cyan-dim);color:var(--cyan);border:1px solid var(--cyan-border)}
+.epi-3{background:var(--green-dim);color:var(--green);border:1px solid var(--green-border)}
+.em-prop-title{font-size:14px;font-weight:700;color:var(--fg)}
+.em-prop-sub{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;margin-top:1px}
+.emps-1{color:var(--accent)}.emps-2{color:var(--cyan)}.emps-3{color:var(--green)}
+.em-prop-body{font-size:13px;color:var(--muted);line-height:1.55}
+.em-prop-body strong{color:var(--fg)}
+.em-prop-example{margin-top:10px;font-family:'JetBrains Mono',monospace;font-size:11px;padding:8px 12px;border-radius:8px}
+.empe-1{background:rgba(188,19,254,.06);border:1px solid rgba(188,19,254,.12);color:var(--accent)}
+.empe-2{background:rgba(0,229,255,.06);border:1px solid rgba(0,229,255,.12);color:var(--cyan)}
+.empe-3{background:rgba(0,255,157,.06);border:1px solid rgba(0,255,157,.12);color:var(--green)}
+
+/* F6 */
+.frame6-layout{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:stretch}
+.kp-card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:32px 28px;position:relative;overflow:hidden;transition:transform .4s,box-shadow .4s}
+.kp-card:hover{transform:translateY(-4px);box-shadow:0 16px 44px rgba(0,0,0,.3)}
+.kp-card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,var(--accent),var(--cyan),var(--green))}
+.kp-header{display:flex;align-items:center;gap:14px;margin-bottom:24px}
+.kp-icon{width:52px;height:52px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:22px;background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border);box-shadow:0 0 24px rgba(188,19,254,.1);flex-shrink:0}
+.kp-title{font-size:24px;font-weight:800;color:var(--fg);letter-spacing:-.5px}
+.kp-label{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--accent);font-weight:600}
+.kp-list{list-style:none;display:flex;flex-direction:column;gap:16px}
+.kp-list li{display:flex;gap:14px;align-items:flex-start;font-size:14px;color:var(--muted);line-height:1.5;transition:transform .3s}
+.kp-list li:hover{transform:translateX(4px)}
+.kp-num{width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;flex-shrink:0;margin-top:1px;transition:all .3s}
+.kp-list li:hover .kp-num{transform:scale(1.1)}
+.kpn-1{background:rgba(188,19,254,.1);color:var(--accent);border:1px solid rgba(188,19,254,.2)}
+.kpn-2{background:rgba(0,229,255,.1);color:var(--cyan);border:1px solid rgba(0,229,255,.2)}
+.kpn-3{background:rgba(0,255,157,.1);color:var(--green);border:1px solid rgba(0,255,157,.2)}
+.kpn-4{background:rgba(245,158,11,.1);color:var(--orange);border:1px solid rgba(245,158,11,.2)}
+.kpn-5{background:rgba(232,121,249,.1);color:var(--royalty);border:1px solid rgba(232,121,249,.2)}
+.kp-list li strong{color:var(--fg)}
+.tw-card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:32px 28px;position:relative;overflow:hidden;display:flex;flex-direction:column;transition:transform .4s,box-shadow .4s}
+.tw-card:hover{transform:translateY(-4px);box-shadow:0 16px 44px rgba(0,0,0,.3)}
+.tw-card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,var(--cyan),var(--accent))}
+.tw-header{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+.tw-icon{width:52px;height:52px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:22px;background:var(--cyan-dim);color:var(--cyan);border:1px solid var(--cyan-border);box-shadow:0 0 24px rgba(0,229,255,.1);flex-shrink:0;animation:twIconPulse 3s ease-in-out infinite}
+@keyframes twIconPulse{0%,100%{box-shadow:0 0 24px rgba(0,229,255,.1)}50%{box-shadow:0 0 36px rgba(0,229,255,.2)}}
+.tw-title{font-size:24px;font-weight:800;color:var(--fg);letter-spacing:-.5px}
+.tw-label{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--cyan);font-weight:600}
+.tw-text{font-size:15px;color:var(--muted);line-height:1.65;margin-bottom:24px}
+.tw-text strong{color:var(--fg)}
+.tw-bridge{display:flex;flex-direction:column;align-items:center;gap:16px;padding:24px 20px;background:rgba(0,0,0,.2);border-radius:16px;border:1px solid var(--border);margin-bottom:20px}
+.tw-bridge-label{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);opacity:.5}
+.tw-bridge-flow{display:flex;align-items:center;gap:12px;width:100%;justify-content:center}
+.tw-box{padding:12px 18px;border-radius:10px;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;text-align:center;min-width:110px;transition:transform .3s}
+.tw-box:hover{transform:scale(1.05)}
+.twb-tokens{background:var(--orange-dim);color:var(--orange);border:1px solid var(--orange-border)}
+.twb-bridge{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border);position:relative;overflow:hidden}
+.twb-bridge::after{content:'';position:absolute;top:0;left:-100%;width:100%;height:100%;background:linear-gradient(90deg,transparent,rgba(188,19,254,.2),transparent);animation:bridgeShimmer 2.5s ease-in-out infinite}
+@keyframes bridgeShimmer{0%{left:-100%}100%{left:100%}}
+.twb-meaning{background:var(--cyan-dim);color:var(--cyan);border:1px solid var(--cyan-border)}
+.tw-arrow{color:var(--muted);opacity:.3;font-size:12px}
+.step-complete{display:inline-flex;align-items:center;gap:8px;padding:8px 18px;border-radius:10px;background:var(--green-dim);border:1px solid var(--green-border);color:var(--green);font-size:13px;font-weight:600;margin-top:auto;animation:completePulse 2.5s ease-in-out infinite}
+.step-complete i{font-size:12px}
+@keyframes completePulse{0%,100%{box-shadow:0 0 0 rgba(0,255,157,0)}50%{box-shadow:0 0 16px rgba(0,255,157,.15)}}
+.tw-stars{position:absolute;top:14px;right:18px;display:flex;gap:6px;opacity:.15}
+.tw-star{color:var(--cyan);font-size:10px;animation:starTwinkle 3s ease-in-out infinite}
+.tw-star:nth-child(2){animation-delay:.5s;font-size:7px}
+.tw-star:nth-child(3){animation-delay:1s;font-size:12px}
+.tw-star:nth-child(4){animation-delay:1.5s;font-size:6px}
+@keyframes starTwinkle{0%,100%{opacity:.2;transform:scale(.8)}50%{opacity:.6;transform:scale(1.1)}}
+
+/* Nav */
+.nav-bar{position:absolute;bottom:22px;left:50%;transform:translateX(-50%) translateY(14px);display:flex;align-items:center;gap:12px;z-index:10;opacity:0;transition:opacity .4s,transform .4s;pointer-events:none}
+.nav-bar.nav-show{opacity:1;transform:translateX(-50%) translateY(0);pointer-events:auto}
+.nav-dot{width:10px;height:10px;border-radius:50%;background:var(--border);cursor:pointer;transition:all .35s;border:none;outline:none;padding:0}
+.nav-dot.active{background:var(--accent);box-shadow:0 0 12px rgba(188,19,254,.5);width:28px;border-radius:5px}
+.nav-dot:hover:not(.active){background:var(--muted)}
+.nav-btn{width:38px;height:38px;border-radius:50%;border:1px solid var(--border);background:rgba(15,22,41,.88);color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .3s;font-size:13px;backdrop-filter:blur(8px)}
+.nav-btn:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-dim)}
+.nav-btn:disabled{opacity:.2;cursor:not-allowed;pointer-events:none}
+.step-counter{position:absolute;bottom:26px;right:34px;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);z-index:10;letter-spacing:1px;opacity:0;transform:translateY(10px);transition:opacity .4s,transform .4s;pointer-events:none}
+.step-counter.nav-show{opacity:1;transform:translateY(0)}
+.step-counter .current{color:var(--accent);font-weight:600}
+@media(max-width:900px){.cards-row,.steps-flow,.em-layout,.frame6-layout{grid-template-columns:1fr;gap:20px}.frame-inner{padding:24px 18px 70px}.journey-mini{gap:2px}.jm-conn{width:12px}.jm-step{font-size:9px;padding:5px 8px}.frame3-layout{grid-template-columns:1fr}.viz-container{min-height:360px}.viz-panel{flex-direction:row;flex-wrap:wrap}.viz-panel-card{flex:1;min-width:220px}.walk-step{grid-template-columns:44px 1fr;gap:14px}.ws-node{width:44px;height:44px;border-radius:12px;font-size:16px}.walk-step-line{left:21px}.tw-bridge-flow{flex-wrap:wrap;gap:8px}.tw-box{min-width:90px;font-size:11px;padding:10px 14px}}
+@media(prefers-reduced-motion:reduce){*{transition-duration:0s!important;animation:none!important}}
+</style>
+</head>
+<body>
+<canvas class="bg-canvas" id="bgCanvas"></canvas>
+<div class="app">
+<nav class="topbar"><div class="topbar-left"><i class="fas fa-vector-square"></i><span>HOW LLM WORKS</span></div><div class="topbar-right" id="topbarStep">STEP 3: EMBEDDINGS</div></nav>
+<main class="stage" id="stage">
+
+<!-- F1 -->
+<section class="frame active" data-step="0" data-label="STEP 3: EMBEDDINGS">
+<div class="frame-inner">
+<section class="hero">
+<div class="journey-mini rv" data-rv="0"><span class="jm-step jm-done">Input</span><span class="jm-conn jm-done-conn"></span><span class="jm-step jm-done">Tokenization</span><span class="jm-conn jm-active-conn"></span><span class="jm-step jm-current">Embeddings</span><span class="jm-conn jm-future-conn"></span><span class="jm-step jm-future">Attention</span><span class="jm-conn jm-future-conn"></span><span class="jm-step jm-future">Transformer</span><span class="jm-conn jm-future-conn"></span><span class="jm-step jm-future">Output</span></div>
+<div class="step-badge rv" data-rv="1"><i class="fas fa-layer-group"></i> STEP 03</div>
+<h1 class="hero-title rv" data-rv="2">STEP 3<br><span class="grad">EMBEDDINGS</span></h1>
+<p class="hero-subtitle rv" data-rv="3">Turning tokens into dense vectors the model can understand.</p>
+<p class="hero-desc rv" data-rv="4">After tokenization converts text into discrete token IDs, <strong>embeddings</strong> transform those IDs into <strong>dense numerical vectors</strong> that capture semantic meaning and context.</p>
+</section>
+<section class="cards-row">
+<div class="info-card card-what rv rv-scale" data-rv="5"><div class="ic-header"><div class="ic-icon"><i class="fas fa-vector-square"></i></div><div><div class="ic-label">Definition</div><div class="ic-title">What Are Embeddings?</div></div></div><div class="ic-desc">Embeddings are <strong>dense numerical vectors</strong> that capture the semantic meaning of tokens in a continuous high-dimensional space.</div><ul class="feat-list"><li class="rv" data-rv="6"><div class="feat-icon fi-purple"><i class="fas fa-map-marker-alt"></i></div><span>Each token is mapped to a point in <strong>high-dimensional space</strong></span></li><li class="rv" data-rv="7"><div class="feat-icon fi-purple"><i class="fas fa-compress-arrows-alt"></i></div><span><strong>Similar words</strong> are positioned closer together</span></li><li class="rv" data-rv="8"><div class="feat-icon fi-purple"><i class="fas fa-project-diagram"></i></div><span>The model uses them to <strong>understand relationships</strong></span></li><li class="rv" data-rv="9"><div class="feat-icon fi-purple"><i class="fas fa-graduation-cap"></i></div><span>They are <strong>learned during training</strong></span></li></ul></div>
+<div class="info-card card-why rv rv-scale" data-rv="10"><div class="ic-header"><div class="ic-icon"><i class="fas fa-question-circle"></i></div><div><div class="ic-label">Purpose</div><div class="ic-title">Why Do We Need Embeddings?</div></div></div><ul class="reason-list"><li class="rv" data-rv="11"><div class="reason-num">1</div><span>Models <strong>don't understand raw token IDs</strong></span></li><li class="rv" data-rv="12"><div class="reason-num">2</div><span>They give tokens <strong>meaning and context</strong></span></li><li class="rv" data-rv="13"><div class="reason-num">3</div><span>Help models understand <strong>similarity between words</strong></span></li><li class="rv" data-rv="14"><div class="reason-num">4</div><span>Allow models to <strong>generalize to new situations</strong></span></li><li class="rv" data-rv="15"><div class="reason-num">5</div><span>They are <strong>the input to the transformer</strong></span></li></ul></div>
+</section>
+</div>
+</section>
+
+<!-- F2 -->
+<section class="frame" data-step="1" data-label="HOW EMBEDDINGS WORK">
+<div class="frame-inner">
+<div class="sec-title"><div class="step-badge rv" data-rv="0"><i class="fas fa-cogs"></i> EXAMPLE WALKTHROUGH</div><h2 class="rv" data-rv="1">How Embeddings <span class="grad">Work</span></h2><p class="rv" data-rv="2">A step-by-step example showing how token IDs are transformed into dense vectors.</p></div>
+<div class="steps-flow">
+<div class="sf-card step-1 rv rv-scale" data-rv="3"><div class="sf-header"><div class="sf-num">1</div><div><div class="sf-label">Token IDs</div><div class="sf-sublabel">From last step</div></div></div><div class="sf-desc">Each token is assigned a <strong>unique integer ID</strong> from the vocabulary.</div><div class="token-chips" id="tokenChips"><div class="token-chip active" data-tid="0">The<span style="opacity:.4;margin-left:6px">464</span></div><div class="token-chip" data-tid="1">cat<span style="opacity:.4;margin-left:6px">3187</span></div><div class="token-chip" data-tid="2">sat<span style="opacity:.4;margin-left:6px">4599</span></div><div class="token-chip" data-tid="3">down<span style="opacity:.4;margin-left:6px">1012</span></div></div></div>
+<div class="sf-card step-2 rv rv-scale" data-rv="4"><div class="sf-header"><div class="sf-num">2</div><div><div class="sf-label">Look up in Embedding Matrix</div><div class="sf-sublabel">Row = Token ID</div></div></div><div class="sf-desc">The model has a <strong>learned embedding matrix</strong>. Each row corresponds to a token ID.</div><div class="matrix-wrap" id="matrixWrap"></div></div>
+<div class="sf-card step-3 rv rv-scale" data-rv="5"><div class="sf-header"><div class="sf-num">3</div><div><div class="sf-label">Get Dense Vectors</div><div class="sf-sublabel">Embeddings output</div></div></div><div class="sf-desc">Each token ID retrieves its row, producing a <strong>dense vector</strong>.</div><div class="dense-vecs" id="denseVecs"></div></div>
+<div class="sf-card step-4 rv rv-scale" data-rv="6"><div class="sf-header"><div class="sf-num">4</div><div><div class="sf-label">Passed to Transformer</div><div class="sf-sublabel">Next stage</div></div></div><div class="sf-desc">Dense vectors serve as <strong>input to the Transformer</strong>.</div><div class="transformer-vis"><div class="tv-icon"><i class="fas fa-project-diagram"></i></div><div class="tv-text">Vectors flow into <strong>self-attention layers</strong>.</div></div><div class="note-box nb-amber" style="margin-top:14px"><div class="nb-icon"><i class="fas fa-info-circle"></i></div><div class="nb-text">Example uses <strong>dim = 6</strong>. Real models use <strong>768-4096</strong>.</div></div></div>
+</div>
+</div>
+</section>
+
+<!-- F3 -->
+<section class="frame" data-step="2" data-label="VISUALIZING EMBEDDINGS">
+<div class="frame-inner">
+<div class="sec-title"><div class="step-badge rv" data-rv="0"><i class="fas fa-chart-scatter"></i> 2D EXAMPLE</div><h2 class="rv" data-rv="1">Visualizing <span class="grad">Embeddings</span></h2><p class="rv" data-rv="2">In high-dimensional space, similar words are positioned closer together.</p></div>
+<div class="frame3-layout rv rv-scale" data-rv="3">
+<div class="viz-container" id="vizContainer"><canvas class="viz-canvas" id="vizCanvas"></canvas><svg class="viz-svg" id="vizSvg"><ellipse class="viz-ellipse" id="ellRoyalty" style="stroke:var(--royalty)"/><ellipse class="viz-ellipse" id="ellAnimal" style="stroke:var(--animal)"/><ellipse class="viz-ellipse" id="ellVehicle" style="stroke:var(--vehicle)"/><ellipse class="viz-ellipse" id="ellAction" style="stroke:var(--action)"/></svg><div class="viz-cluster-label" id="clRoyalty" style="color:var(--royalty)">Royalty</div><div class="viz-cluster-label" id="clAnimal" style="color:var(--animal)">Animals</div><div class="viz-cluster-label" id="clVehicle" style="color:var(--vehicle)">Vehicles</div><div class="viz-cluster-label" id="clAction" style="color:var(--action)">Actions</div><div id="vizPoints"></div><div class="viz-axis viz-axis-x">Dimension 1</div><div class="viz-axis viz-axis-y">Dimension 2</div><div class="viz-label-tl">2D Projection of 768D Space</div></div>
+<div class="viz-panel"><div class="viz-panel-card vpc-legend"><div class="vpc-title">Semantic Clusters</div><ul class="legend-list"><li class="legend-item" data-cluster="royalty"><div class="legend-dot ld-royalty"></div><div class="legend-info"><div class="legend-name" style="color:var(--royalty)">Royalty</div><div class="legend-words">king, queen, prince</div></div></li><li class="legend-item" data-cluster="animal"><div class="legend-dot ld-animal"></div><div class="legend-info"><div class="legend-name" style="color:var(--animal)">Animals</div><div class="legend-words">dog, puppy, cat</div></div></li><li class="legend-item" data-cluster="vehicle"><div class="legend-dot ld-vehicle"></div><div class="legend-info"><div class="legend-name" style="color:var(--vehicle)">Vehicles</div><div class="legend-words">car, automobile, vehicle</div></div></li><li class="legend-item" data-cluster="action"><div class="legend-dot ld-action"></div><div class="legend-info"><div class="legend-name" style="color:var(--action)">Actions</div><div class="legend-words">run, jog, sprint</div></div></li></ul></div><div class="viz-panel-card vpc-insight"><div class="vpc-title">Key Insight</div><div class="insight-text">Words with <strong>similar meanings</strong> are positioned closer in vector space.</div><div class="insight-highlight"><span class="ih-eq">king</span><span class="ih-op">-</span><span class="ih-eq">man</span><span class="ih-op">+</span><span class="ih-eq">woman</span><span class="ih-op">=</span><span class="ih-res">queen</span></div></div></div>
+</div>
+</div>
+</section>
+
+<!-- F4 -->
+<section class="frame" data-step="3" data-label="EXAMPLE WALKTHROUGH">
+<div class="frame-inner">
+<div class="sec-title"><div class="step-badge rv" data-rv="0"><i class="fas fa-route"></i> END-TO-END EXAMPLE</div><h2 class="rv" data-rv="1">Example <span class="grad">Walkthrough</span></h2><p class="rv" data-rv="2">Follow a real input through the embedding process.</p></div>
+<div class="walk-layout">
+<div class="walk-step ws-1 ws-active rv" data-rv="3"><div class="walk-step-line"></div><div class="ws-node"><i class="fas fa-keyboard"></i></div><div class="ws-content"><div class="ws-header"><div class="ws-num">1</div><div><div class="ws-title">Input Text</div><div class="ws-subtitle">Raw text goes in</div></div></div><div class="ws-desc">The process starts with a natural language prompt.</div><div class="input-text-box">"Explain photosynthesis in simple terms."<span class="cursor"></span></div></div></div>
+<div class="walk-arrow"><i class="fas fa-chevron-down"></i></div>
+<div class="walk-step ws-2 rv" data-rv="4"><div class="walk-step-line"></div><div class="ws-node"><i class="fas fa-puzzle-piece"></i></div><div class="ws-content"><div class="ws-header"><div class="ws-num">2</div><div><div class="ws-title">Token IDs</div><div class="ws-subtitle">From tokenizer</div></div></div><div class="ws-desc">The tokenizer splits text into subword tokens and assigns each a <strong>numeric ID</strong>.</div><div class="token-id-row"><span class="tid-bracket">[</span><div class="tid-chip">3781<span class="tid-word">Explain</span></div><span class="tid-comma">,</span><div class="tid-chip">26921<span class="tid-word">photo</span></div><span class="tid-comma">,</span><div class="tid-chip">335<span class="tid-word">##syn</span></div><span class="tid-comma">,</span><div class="tid-chip">1142<span class="tid-word">##thesis</span></div><span class="tid-comma">,</span><div class="tid-chip">287<span class="tid-word">in</span></div><span class="tid-comma">,</span><div class="tid-chip">3421<span class="tid-word">simple</span></div><span class="tid-comma">,</span><div class="tid-chip">2564<span class="tid-word">terms</span></div><span class="tid-comma">,</span><div class="tid-chip">13<span class="tid-word">.</span></div><span class="tid-bracket">]</span></div></div></div>
+<div class="walk-arrow"><i class="fas fa-chevron-down"></i></div>
+<div class="walk-step ws-3 rv" data-rv="5"><div class="walk-step-line"></div><div class="ws-node"><i class="fas fa-vector-square"></i></div><div class="ws-content"><div class="ws-header"><div class="ws-num">3</div><div><div class="ws-title">Embeddings (Vectors)</div><div class="ws-subtitle">From embedding matrix</div></div></div><div class="ws-desc">Each token ID looks up its row in the <strong>embedding matrix</strong>.</div><div class="embed-grid"><div class="eg-row"><span class="eg-token">Explain</span><span class="eg-bracket">[</span><span class="eg-vals">0.42, -0.18, 0.73, -0.55, 0.31, 0.89, -0.12, 0.67,</span><span class="eg-ell">...]</span></div><div class="eg-row"><span class="eg-token">photo</span><span class="eg-bracket">[</span><span class="eg-vals">0.15, 0.92, -0.34, 0.48, -0.71, 0.23, 0.56, -0.09,</span><span class="eg-ell">...]</span></div><div class="eg-row"><span class="eg-token">##syn</span><span class="eg-bracket">[</span><span class="eg-vals">-0.28, 0.61, 0.44, -0.17, 0.82, -0.39, 0.15, 0.53,</span><span class="eg-ell">...]</span></div><div class="eg-row"><span class="eg-token">##thesis</span><span class="eg-bracket">[</span><span class="eg-vals">0.37, -0.49, 0.22, 0.71, -0.13, 0.58, -0.44, 0.31,</span><span class="eg-ell">...]</span></div><div class="eg-row"><span class="eg-token">in</span><span class="eg-bracket">[</span><span class="eg-vals">0.08, 0.03, -0.11, 0.19, -0.05, 0.14, 0.09, -0.02,</span><span class="eg-ell">...]</span></div><div class="eg-row"><span class="eg-token">simple</span><span class="eg-bracket">[</span><span class="eg-vals">0.33, -0.27, 0.51, -0.64, 0.42, 0.18, -0.33, 0.71,</span><span class="eg-ell">...]</span></div><div class="eg-row"><span class="eg-token">terms</span><span class="eg-bracket">[</span><span class="eg-vals">0.29, 0.15, -0.38, 0.52, -0.21, 0.47, 0.11, -0.19,</span><span class="eg-ell">...]</span></div><div class="eg-row"><span class="eg-token">.</span><span class="eg-bracket">[</span><span class="eg-vals">0.02, -0.01, 0.04, -0.03, 0.01, -0.02, 0.03, -0.01,</span><span class="eg-ell">...]</span></div></div></div></div>
+<div class="walk-arrow"><i class="fas fa-chevron-down"></i></div>
+<div class="walk-step ws-4 rv" data-rv="6"><div class="walk-step-line"></div><div class="ws-node"><i class="fas fa-microchip"></i></div><div class="ws-content"><div class="ws-header"><div class="ws-num">4</div><div><div class="ws-title">Ready for Transformer</div><div class="ws-subtitle">Vectors as input</div></div></div><div class="ws-desc">These dense vectors are <strong>ready to be processed by the Transformer</strong>.</div><div class="ready-box"><div class="ready-icon"><i class="fas fa-check"></i></div><div class="ready-text">Vectors are stacked and passed to <strong>self-attention layers</strong>.</div></div></div></div>
+</div>
+<div class="note-box nb-purple rv" data-rv="7" style="max-width:800px"><div class="nb-icon"><i class="fas fa-info-circle"></i></div><div class="nb-text">This shows <strong>8 tokens</strong> with abbreviated vectors. In production, each has a <strong>768+ dimensional embedding</strong>.</div></div>
+</div>
+</section>
+
+<!-- F5 -->
+<section class="frame" data-step="4" data-label="THE EMBEDDING MATRIX">
+<div class="frame-inner">
+<div class="sec-title"><div class="step-badge rv" data-rv="0"><i class="fas fa-table"></i> DEEP DIVE</div><h2 class="rv" data-rv="1">The Embedding <span class="grad">Matrix</span></h2><p class="rv" data-rv="2">A large lookup table containing vectors for every token. Click any row to retrieve its embedding.</p></div>
+<div class="em-layout">
+<div class="em-visual rv rv-left" data-rv="3"><div class="em-visual-title"><i class="fas fa-th"></i> Embedding Matrix (Interactive)</div><div class="em-matrix" id="emMatrix"></div><div class="em-retrieved" id="emRetrieved"><div class="em-retrieved-label"><i class="fas fa-arrow-right"></i> Retrieved Vector</div><div class="em-vec-row" id="emVecRow"></div></div></div>
+<div class="em-info">
+<div class="em-desc-card rv rv-right" data-rv="4"><div class="em-desc-text">The Embedding Matrix is a <strong>large lookup table</strong> where each row corresponds to a token and each column is a dimension. Given a token ID, the model <strong>retrieves the corresponding row</strong>.</div></div>
+<div class="em-prop em-prop-1 rv" data-rv="5"><div class="em-prop-header"><div class="em-prop-icon epi-1"><i class="fas fa-book"></i></div><div><div class="em-prop-title">Vocabulary Size</div><div class="em-prop-sub emps-1">Number of rows</div></div></div><div class="em-prop-body">The number of <strong>unique tokens</strong> the model recognizes.</div><div class="em-prop-example empe-1">e.g., 50,000 tokens</div></div>
+<div class="em-prop em-prop-2 rv" data-rv="6"><div class="em-prop-header"><div class="em-prop-icon epi-2"><i class="fas fa-ruler-horizontal"></i></div><div><div class="em-prop-title">Embedding Dimension</div><div class="em-prop-sub emps-2">Number of columns</div></div></div><div class="em-prop-body">The <strong>length of each vector</strong>. Higher dimensions capture more nuance.</div><div class="em-prop-example empe-2">e.g., 768 / 1024 / 4096</div></div>
+<div class="em-prop em-prop-3 rv" data-rv="7"><div class="em-prop-header"><div class="em-prop-icon epi-3"><i class="fas fa-graduation-cap"></i></div><div><div class="em-prop-title">Learned During Training</div><div class="em-prop-sub emps-3">Not manually set</div></div></div><div class="em-prop-body">Every value is <strong>learned through backpropagation</strong> during pre-training.</div><div class="em-prop-example empe-3">Updated via gradient descent</div></div>
+</div>
+</div>
+</div>
+</section>
+
+<!-- F6 -->
+<section class="frame" data-step="5" data-label="KEY POINTS & TAKEAWAY">
+<div class="frame-inner">
+<div class="sec-title"><div class="step-badge rv" data-rv="0"><i class="fas fa-star"></i> WRAP UP</div><h2 class="rv" data-rv="1">Key Points & <span class="grad">Takeaway</span></h2><p class="rv" data-rv="2">Everything you need to remember about embeddings.</p></div>
+<div class="frame6-layout">
+<div class="kp-card rv rv-left" data-rv="3">
+<div class="kp-header"><div class="kp-icon"><i class="fas fa-lightbulb"></i></div><div><div class="kp-label">Summary</div><div class="kp-title">Key Points</div></div></div>
+<ul class="kp-list">
+<li class="rv" data-rv="4"><div class="kp-num kpn-1">1</div><span>Embeddings convert <strong>token IDs into dense vectors</strong> — from discrete numbers to continuous representations</span></li>
+<li class="rv" data-rv="5"><div class="kp-num kpn-2">2</div><span>These vectors capture <strong>meaning, context, and relationships</strong> between words</span></li>
+<li class="rv" data-rv="6"><div class="kp-num kpn-3">3</div><span>The <strong>embedding matrix is learned during training</strong> — the model discovers optimal positions from data</span></li>
+<li class="rv" data-rv="7"><div class="kp-num kpn-4">4</div><span>Embeddings are the <strong>foundation for how LLMs understand language</strong></span></li>
+<li class="rv" data-rv="8"><div class="kp-num kpn-5">5</div><span><strong>Higher-dimensional embeddings</strong> can capture more nuanced relationships but need more computation</span></li>
+</ul>
+</div>
+<div class="tw-card rv rv-right" data-rv="9">
+<div class="tw-stars"><i class="fas fa-star tw-star"></i><i class="fas fa-star tw-star"></i><i class="fas fa-star tw-star"></i><i class="fas fa-star tw-star"></i></div>
+<div class="tw-header"><div class="tw-icon"><i class="fas fa-lightbulb"></i></div><div><div class="tw-label">Core Message</div><div class="tw-title">Takeaway</div></div></div>
+<div class="tw-text">Embeddings are <strong>the bridge between tokens and understanding</strong>. They transform discrete tokens into <strong>meaningful vectors</strong> that the model can reason about, forming the essential foundation for all downstream processing.</div>
+<div class="tw-bridge"><div class="tw-bridge-label">The Bridge</div><div class="tw-bridge-flow"><div class="tw-box twb-tokens">Token IDs</div><div class="tw-arrow"><i class="fas fa-arrow-right"></i></div><div class="tw-box twb-bridge">Embeddings</div><div class="tw-arrow"><i class="fas fa-arrow-right"></i></div><div class="tw-box twb-meaning">Meaning</div></div></div>
+<div class="step-complete"><i class="fas fa-check-circle"></i> Step 3: Embeddings — Complete</div>
+</div>
+</div>
+</div>
+</section>
+
+</main>
+<div class="nav-bar" id="navBar"><button class="nav-btn" id="navPrev" disabled aria-label="Previous"><i class="fas fa-chevron-left"></i></button><button class="nav-btn" id="navNext" aria-label="Next"><i class="fas fa-chevron-right"></i></button><div style="width:10px"></div><button class="nav-dot active" data-goto="0"></button><button class="nav-dot" data-goto="1"></button><button class="nav-dot" data-goto="2"></button><button class="nav-dot" data-goto="3"></button><button class="nav-dot" data-goto="4"></button><button class="nav-dot" data-goto="5"></button></div>
+<div class="step-counter" id="stepCounter"><span class="current" id="counterCurrent">01</span> / <span id="counterTotal">06</span></div>
+</div>
+
+<script>
+// Background
+(function(){
+  var c=document.getElementById('bgCanvas'),ctx=c.getContext('2d');
+  var w,h,pts=[];
+  function resize(){w=c.width=innerWidth;h=c.height=innerHeight}
+  resize();addEventListener('resize',resize);
+  for(var i=0;i<50;i++)pts.push({x:Math.random()*2e3,y:Math.random()*2e3,r:Math.random()*1.2+.3,vx:(Math.random()-.5)*.12,vy:(Math.random()-.5)*.12,a:Math.random()*.06+.01,clr:Math.random()>.5?'188,19,254':'0,229,255'});
+  function draw(){ctx.clearRect(0,0,w,h);for(var i=0;i<pts.length;i++){var p=pts[i];p.x+=p.vx;p.y+=p.vy;if(p.x<0)p.x=w;if(p.x>w)p.x=0;if(p.y<0)p.y=h;if(p.y>h)p.y=0;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle='rgba('+p.clr+','+p.a+')';ctx.fill()}requestAnimationFrame(draw)}
+  draw();
+})();
+
+// F2 Matrix Demo
+var tokens=[
+  {id:464,token:'The',vec:[0.01,-0.03,0.15,-0.08,0.22,-0.11]},
+  {id:3187,token:'cat',vec:[0.61,0.29,-0.14,0.47,0.38,-0.22]},
+  {id:4599,token:'sat',vec:[0.55,-0.22,0.73,0.14,-0.38,0.61]},
+  {id:1012,token:'down',vec:[-0.33,0.44,0.18,-0.61,0.52,0.09]}
+];
+var dummyIds=[883,4156,24567,9999];
+var dummyVecs=[[0.42,-0.18,0.73,-0.55,0.31,0.89],[-0.28,0.61,0.44,-0.17,0.82,-0.39],[0.15,0.92,-0.34,0.48,-0.71,0.23],[0.37,-0.49,0.22,0.71,-0.13,0.58]];
+var activeTokenIdx=0;
+
+function buildMatrix(){
+  var wrap=document.getElementById('matrixWrap');wrap.innerHTML='';
+  var hdr=document.createElement('div');hdr.className='m-row m-row-header';
+  var hid=document.createElement('div');hid.className='m-id';hid.textContent='ID';hdr.appendChild(hid);
+  for(var d=0;d<6;d++){var ce=document.createElement('div');ce.className='m-cell';ce.textContent='d'+(d+1);hdr.appendChild(ce)}
+  wrap.appendChild(hdr);
+  tokens.forEach(function(t,i){
+    var row=document.createElement('div');row.className='m-row';row.dataset.tidx=i;
+    if(i===activeTokenIdx)row.classList.add('highlight');
+    var idC=document.createElement('div');idC.className='m-id';idC.textContent=t.id;row.appendChild(idC);
+    t.vec.forEach(function(v){var ce=document.createElement('div');ce.className='m-cell';ce.textContent=v.toFixed(2);row.appendChild(ce)});
+    wrap.appendChild(row);
+  });
+  dummyIds.forEach(function(did,i){
+    var row=document.createElement('div');row.className='m-row';
+    var idC=document.createElement('div');idC.className='m-id';idC.textContent=did;row.appendChild(idC);
+    dummyVecs[i].forEach(function(v){var ce=document.createElement('div');ce.className='m-cell';ce.textContent=v.toFixed(2);row.appendChild(ce)});
+    wrap.appendChild(row);
+  });
+}
+
+function buildDenseVecs(){
+  var cont=document.getElementById('denseVecs');cont.innerHTML='';
+  tokens.forEach(function(t,i){
+    var row=document.createElement('div');row.className='dv-row';row.dataset.tidx=i;
+    if(i===activeTokenIdx)row.classList.add('hl');
+    row.innerHTML='<span class="dv-id">'+t.id+'</span><span class="dv-bracket">[</span><span class="dv-vals">'+t.vec.map(function(v){return v.toFixed(2)}).join(', ')+' </span><span class="dv-bracket">]</span><span class="dv-ell">...</span>';
+    cont.appendChild(row);
+  });
+}
+
+document.getElementById('tokenChips').addEventListener('click',function(e){
+  var chip=e.target.closest('.token-chip');if(!chip)return;
+  document.querySelectorAll('.token-chip').forEach(function(c){c.classList.remove('active')});
+  chip.classList.add('active');activeTokenIdx=parseInt(chip.dataset.tid);
+  document.querySelectorAll('#matrixWrap .m-row').forEach(function(r){r.classList.remove('highlight');if(r.dataset.tidx!==undefined&&parseInt(r.dataset.tidx)===activeTokenIdx)r.classList.add('highlight')});
+  document.querySelectorAll('#denseVecs .dv-row').forEach(function(r){r.classList.remove('hl');if(r.dataset.tidx!==undefined&&parseInt(r.dataset.tidx)===activeTokenIdx)r.classList.add('hl')});
+});
+buildMatrix();buildDenseVecs();
+
+// F3 Viz
+var clusters={
+  royalty:{color:'#e879f9',glow:'rgba(232,121,249,.35)',words:[{w:'king',x:22,y:26},{w:'queen',x:28,y:34},{w:'prince',x:18,y:36}],cx:23,cy:32,rx:14,ry:14},
+  animal:{color:'#22d3ee',glow:'rgba(34,211,238,.35)',words:[{w:'dog',x:68,y:28},{w:'puppy',x:74,y:22},{w:'cat',x:72,y:36}],cx:71,cy:29,rx:13,ry:13},
+  vehicle:{color:'#f59e0b',glow:'rgba(245,158,11,.35)',words:[{w:'car',x:24,y:72},{w:'automobile',x:30,y:66},{w:'vehicle',x:20,y:80}],cx:25,cy:73,rx:14,ry:12},
+  action:{color:'#4ade80',glow:'rgba(74,222,128,.35)',words:[{w:'run',x:70,y:72},{w:'jog',x:76,y:66},{w:'sprint',x:74,y:80}],cx:73,cy:73,rx:13,ry:12}
+};
+
+function drawViz(){
+  var canvas=document.getElementById('vizCanvas');
+  var container=document.getElementById('vizContainer');
+  var rect=container.getBoundingClientRect();
+  canvas.width=rect.width;canvas.height=rect.height;
+  var ctx=canvas.getContext('2d');var W=canvas.width,H=canvas.height;
+  ctx.strokeStyle='rgba(255,255,255,.03)';ctx.lineWidth=1;
+  for(var i=1;i<10;i++){var x=Math.round(W*i/10)+.5;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();var y=Math.round(H*i/10)+.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+  ctx.strokeStyle='rgba(255,255,255,.06)';
+  ctx.beginPath();ctx.moveTo(W/2,0);ctx.lineTo(W/2,H);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(0,H/2);ctx.lineTo(W,H/2);ctx.stroke();
+  var pad=30;
+  Object.keys(clusters).forEach(function(key){
+    var cl=clusters[key];
+    var el=document.getElementById('ell'+key.charAt(0).toUpperCase()+key.slice(1));
+    if(el){el.setAttribute('cx',pad+cl.cx/100*(W-2*pad));el.setAttribute('cy',pad+cl.cy/100*(H-2*pad));el.setAttribute('rx',cl.rx/100*(W-2*pad));el.setAttribute('ry',cl.ry/100*(H-2*pad))}
+    var lbl=document.getElementById('cl'+key.charAt(0).toUpperCase()+key.slice(1));
+    if(lbl){lbl.style.left=(pad+cl.cx/100*(W-2*pad)-20)+'px';lbl.style.top=(pad+cl.cy/100*(H-2*pad)-cl.ry/100*(H-2*pad)-18)+'px'}
+    cl.words.forEach(function(wd){
+      var px=pad+wd.x/100*(W-2*pad);var py=pad+wd.y/100*(H-2*pad);
+      var grad=ctx.createRadialGradient(px,py,0,px,py,24);
+      grad.addColorStop(0,cl.glow);grad.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.fillStyle=grad;ctx.beginPath();ctx.arc(px,py,24,0,Math.PI*2);ctx.fill();
+    });
+  });
+}
+
+function buildPoints(){
+  var cont=document.getElementById('vizPoints');cont.innerHTML='';
+  var container=document.getElementById('vizContainer');
+  var rect=container.getBoundingClientRect();
+  var W=rect.width,H=rect.height,pad=30;
+  Object.keys(clusters).forEach(function(key){
+    var cl=clusters[key];
+    cl.words.forEach(function(wd){
+      var px=pad+wd.x/100*(W-2*pad);var py=pad+wd.y/100*(H-2*pad);
+      var dot=document.createElement('div');dot.className='viz-pt';
+      dot.style.left=px+'px';dot.style.top=py+'px';
+      dot.style.background=cl.color;dot.style.boxShadow='0 0 12px '+cl.glow;dot.style.borderColor=cl.color;
+      cont.appendChild(dot);
+      var lbl=document.createElement('div');lbl.className='viz-pt-label';
+      lbl.style.left=(px+12)+'px';lbl.style.top=(py-6)+'px';lbl.style.color=cl.color;lbl.textContent=wd.w;
+      cont.appendChild(lbl);
+    });
+  });
+}
+
+document.querySelectorAll('.legend-item').forEach(function(item){
+  item.addEventListener('mouseenter',function(){
+    var cluster=item.dataset.cluster;
+    document.querySelectorAll('.viz-ellipse').forEach(function(el){el.style.opacity='.06'});
+    var el=document.getElementById('ell'+cluster.charAt(0).toUpperCase()+cluster.slice(1));
+    if(el)el.style.opacity='.5';
+  });
+  item.addEventListener('mouseleave',function(){
+    document.querySelectorAll('.viz-ellipse').forEach(function(el){el.style.opacity='.18'});
+  });
+});
+
+document.getElementById('vizPoints').addEventListener('mouseover',function(e){
+  if(e.target.classList.contains('viz-pt')){
+    var lbl=e.target.nextElementSibling;
+    if(lbl&&lbl.classList.contains('viz-pt-label'))lbl.style.opacity='1';
+  }
+});
+document.getElementById('vizPoints').addEventListener('mouseout',function(e){
+  if(e.target.classList.contains('viz-pt')){
+    var lbl=e.target.nextElementSibling;
+    if(lbl&&lbl.classList.contains('viz-pt-label'))lbl.style.opacity='0';
+  }
+});
+
+var vizInitialized=false;
+function initViz(){if(vizInitialized)return;vizInitialized=true;setTimeout(function(){drawViz();buildPoints()},100)}
+addEventListener('resize',function(){if(vizInitialized){drawViz();buildPoints()}});
+
+// F4 Walkthrough cycling
+(function(){
+  var steps=document.querySelectorAll('.walk-step');var current=0;
+  function cycleStep(){steps.forEach(function(s,i){s.classList.toggle('ws-active',i===current)});current=(current+1)%steps.length}
+  setInterval(cycleStep,2400);
+})();
+
+// F5 Embedding Matrix
+var emData=[
+  {id:0,token:'[PAD]',vec:[0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00]},
+  {id:1,token:'[UNK]',vec:[0.12,-0.08,0.34,-0.22,0.15,-0.09,0.41,-0.17]},
+  {id:464,token:'the',vec:[0.01,-0.03,0.15,-0.08,0.22,-0.11,0.04,-0.19]},
+  {id:995,token:'world',vec:[0.78,0.14,-0.56,0.91,-0.22,0.43,-0.15,0.67]},
+  {id:1012,token:'down',vec:[-0.33,0.44,0.18,-0.61,0.52,0.09,-0.27,0.38]},
+  {id:2341,token:'king',vec:[0.21,0.84,0.11,-0.55,0.90,0.33,-0.71,0.44]},
+  {id:3187,token:'cat',vec:[0.61,0.29,-0.14,0.47,0.38,-0.22,0.73,0.16]},
+  {id:876,token:'queen',vec:[0.18,0.79,0.15,-0.48,0.85,0.31,-0.65,0.50]},
+  {id:4821,token:'apple',vec:[0.15,-0.42,0.33,0.62,-0.18,0.55,0.08,-0.37]},
+  {id:15496,token:'hello',vec:[0.23,-0.45,0.89,0.12,-0.33,0.67,0.05,-0.91]},
+  {id:26921,token:'photo',vec:[0.15,0.92,-0.34,0.48,-0.71,0.23,0.56,-0.09]},
+  {id:49999,token:'...',vec:[0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00]}
+];
+var emActiveIdx=2;
+
+function buildEmMatrix(){
+  var wrap=document.getElementById('emMatrix');wrap.innerHTML='';
+  var hdr=document.createElement('div');hdr.className='em-row em-header';
+  var hid=document.createElement('div');hid.className='em-rid';hid.textContent='ID';hdr.appendChild(hid);
+  for(var d=0;d<8;d++){var ce=document.createElement('div');ce.className='em-cell';ce.textContent='d'+(d+1);hdr.appendChild(ce)}
+  var hell=document.createElement('div');hell.className='em-ell';hell.textContent='...';hdr.appendChild(hell);
+  wrap.appendChild(hdr);
+  emData.forEach(function(item,i){
+    var row=document.createElement('div');row.className='em-row';row.dataset.emidx=i;
+    if(i===emActiveIdx)row.classList.add('em-highlight');
+    var rid=document.createElement('div');rid.className='em-rid';rid.textContent=item.id;row.appendChild(rid);
+    item.vec.forEach(function(v){var ce=document.createElement('div');ce.className='em-cell';ce.textContent=v.toFixed(2);row.appendChild(ce)});
+    var ell=document.createElement('div');ell.className='em-ell';ell.textContent='...';row.appendChild(ell);
+    wrap.appendChild(row);
+  });
+  updateEmRetrieved();
+}
+
+function updateEmRetrieved(){
+  var ret=document.getElementById('emRetrieved');
+  var vecRow=document.getElementById('emVecRow');
+  var item=emData[emActiveIdx];vecRow.innerHTML='';
+  item.vec.forEach(function(v){var val=document.createElement('span');val.className='em-vec-val';val.textContent=v.toFixed(2);vecRow.appendChild(val)});
+  var ell=document.createElement('span');ell.className='em-vec-ell';ell.textContent='...';vecRow.appendChild(ell);
+  ret.classList.add('visible');
+}
+
+document.getElementById('emMatrix').addEventListener('click',function(e){
+  var row=e.target.closest('.em-row');if(!row||row.classList.contains('em-header'))return;
+  var idx=parseInt(row.dataset.emidx);if(isNaN(idx))return;
+  emActiveIdx=idx;
+  document.querySelectorAll('#emMatrix .em-row').forEach(function(r){r.classList.remove('em-highlight')});
+  row.classList.add('em-highlight');updateEmRetrieved();
+});
+buildEmMatrix();
+
+// Navigation
+var navBar=document.getElementById('navBar'),stepCounter=document.getElementById('stepCounter'),stageEl=document.getElementById('stage');
+var counterCurrent=document.getElementById('counterCurrent'),counterTotal=document.getElementById('counterTotal');
+var topbarStep=document.getElementById('topbarStep');
+var frames=document.querySelectorAll('.frame'),dots=document.querySelectorAll('.nav-dot');
+var prevBtn=document.getElementById('navPrev'),nextBtn=document.getElementById('navNext');
+var curStep=0;var totalSteps=frames.length;var transitioning=false;
+counterTotal.textContent=String(totalSteps).padStart(2,'0');
+
+var navHideTO;
+function showNav(){clearTimeout(navHideTO);navBar.classList.add('nav-show');stepCounter.classList.add('nav-show')}
+function schedHide(){navHideTO=setTimeout(function(){navBar.classList.remove('nav-show');stepCounter.classList.remove('nav-show')},700)}
+stageEl.addEventListener('mousemove',function(e){if(innerHeight-e.clientY<90)showNav();else schedHide()});
+navBar.addEventListener('mouseenter',showNav);navBar.addEventListener('mouseleave',schedHide);
+stepCounter.addEventListener('mouseenter',showNav);stepCounter.addEventListener('mouseleave',schedHide);
+
+function goToStep(idx,revealAll){
+  if(transitioning||idx===curStep||idx<0||idx>=totalSteps)return;transitioning=true;
+  var oldF=frames[curStep],newF=frames[idx],fwd=idx>curStep;
+  oldF.querySelectorAll('.rv.revealed').forEach(function(el){el.classList.remove('revealed')});oldF.classList.remove('active');
+  newF.style.transition='none';newF.style.opacity='0';newF.style.transform=fwd?'translateX(80px)':'translateX(-80px)';
+  void newF.offsetHeight;newF.style.transition='';newF.style.opacity='';newF.style.transform='';newF.classList.add('active');
+  if(revealAll||!fwd){setTimeout(function(){newF.querySelectorAll('.rv').forEach(function(el){el.classList.add('revealed')});transitioning=false},300)}
+  else{setTimeout(function(){revealNext();transitioning=false},300)}
+  curStep=idx;updateNav();if(idx===2)initViz();
+}
+
+function revealNext(){
+  var frame=frames[curStep];
+  var rvEls=Array.from(frame.querySelectorAll('.rv:not(.revealed)'));
+  rvEls.sort(function(a,b){return parseInt(a.dataset.rv||0)-parseInt(b.dataset.rv||0)});
+  if(rvEls.length>0){rvEls[0].classList.add('revealed');return true}
+  return false;
+}
+
+function updateNav(){
+  dots.forEach(function(d,i){d.classList.toggle('active',i===curStep)});
+  prevBtn.disabled=curStep===0;
+  nextBtn.disabled=curStep===totalSteps-1&&frames[curStep].querySelectorAll('.rv:not(.revealed)').length===0;
+  topbarStep.textContent=frames[curStep].dataset.label||'';
+  counterCurrent.textContent=String(curStep+1).padStart(2,'0');
+}
+
+nextBtn.addEventListener('click',function(){if(!revealNext())goToStep(curStep+1);updateNav()});
+prevBtn.addEventListener('click',function(){goToStep(curStep-1)});
+dots.forEach(function(d){d.addEventListener('click',function(){goToStep(parseInt(d.dataset.goto),parseInt(d.dataset.goto)<curStep)})});
+addEventListener('keydown',function(e){
+  if(e.key==='ArrowRight'||e.key==='ArrowDown'){if(!revealNext())goToStep(curStep+1);updateNav()}
+  if(e.key==='ArrowLeft'||e.key==='ArrowUp')goToStep(curStep-1);
+});
+
+window.addEventListener('load',function(){
+  var frame0rv=Array.from(frames[0].querySelectorAll('.rv'));
+  frame0rv.sort(function(a,b){return parseInt(a.dataset.rv||0)-parseInt(b.dataset.rv||0)});
+  var delay=250;
+  frame0rv.forEach(function(el,i){setTimeout(function(){el.classList.add('revealed')},delay+i*160)});
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Step 4: Transformer Model - How LLM Works</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+<style>
+:root{
+  --bg:#070b14;--card:#0f1629;--card2:#172040;--border:#253256;
+  --fg:#e8edf8;--muted:#8899bb;
+  --accent:#00e5ff;--accent-dim:rgba(0,229,255,.1);--accent-border:rgba(0,229,255,.25);
+  --accent2:#bc13fe;--accent2-dim:rgba(188,19,254,.1);--accent2-border:rgba(188,19,254,.25);
+  --green:#00ff9d;--green-dim:rgba(0,255,157,.08);--green-border:rgba(0,255,157,.2);
+  --orange:#ff8a00;--orange-dim:rgba(255,138,0,.08);--orange-border:rgba(255,138,0,.2);
+  --pink:#f472b6;--pink-dim:rgba(244,114,182,.08);--pink-border:rgba(244,114,182,.2);
+  --amber:#fbbf24;--amber-dim:rgba(251,191,36,.08);--amber-border:rgba(251,191,36,.2);
+  --step-future:#3a4a6b;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--fg);font-family:'Space Grotesk',sans-serif}
+.bg-canvas{position:fixed;inset:0;z-index:0;pointer-events:none}
+.app{position:relative;z-index:1;height:100vh;display:flex;flex-direction:column}
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:14px 32px;border-bottom:1px solid var(--border);background:rgba(7,11,20,.92);backdrop-filter:blur(20px);flex-shrink:0;z-index:5}
+.topbar-left{display:flex;align-items:center;gap:10px;font-weight:700;font-size:13px;letter-spacing:1.5px;text-transform:uppercase}
+.topbar-left i{color:var(--accent);font-size:15px}
+.topbar-right{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);letter-spacing:1px;transition:color .3s}
+.stage{flex:1;position:relative;overflow:hidden}
+.frame{position:absolute;inset:0;display:flex;justify-content:center;align-items:flex-start;pointer-events:none;opacity:0;transform:translateX(60px);transition:opacity .65s cubic-bezier(.22,1,.36,1),transform .65s cubic-bezier(.22,1,.36,1);overflow-y:auto;overflow-x:hidden}
+.frame.active{pointer-events:auto;opacity:1;transform:translateX(0)}
+.frame-inner{width:100%;max-width:1100px;padding:36px 40px 80px;display:flex;flex-direction:column;gap:30px;align-items:center}
+.rv{opacity:0;transform:translateY(24px);filter:blur(4px);transition:opacity .8s cubic-bezier(.22,1,.36,1),transform .8s cubic-bezier(.22,1,.36,1),filter .8s cubic-bezier(.22,1,.36,1)}
+.rv.revealed{opacity:1;transform:translateY(0);filter:blur(0)}
+.rv-scale{transform:scale(.92);filter:blur(4px)}.rv-scale.revealed{transform:scale(1);filter:blur(0)}
+.rv-right{transform:translateX(36px);filter:blur(4px)}.rv-right.revealed{transform:translateX(0);filter:blur(0)}
+.step-badge{display:inline-flex;align-items:center;gap:8px;font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--accent);border:1px solid var(--accent-border);padding:6px 18px;border-radius:100px;background:var(--accent-dim);margin-bottom:22px}
+.step-badge i{font-size:10px}
+.sec-title{text-align:center;margin-bottom:0}
+.sec-title h2{font-size:clamp(28px,4vw,48px);font-weight:800;line-height:1;letter-spacing:-1px;margin-bottom:10px}
+.sec-title h2 .grad{background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.sec-title p{font-size:15px;color:var(--muted);line-height:1.5;max-width:640px;margin:0 auto}
+.hero{width:100%;display:flex;flex-direction:column;align-items:center;text-align:center}
+.hero-title{font-size:clamp(44px,6.5vw,80px);font-weight:800;line-height:.9;margin-bottom:16px;letter-spacing:-2.5px}
+.hero-title .grad{background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.hero-subtitle{font-size:clamp(17px,2.2vw,22px);color:var(--accent);font-weight:600;margin-bottom:22px;line-height:1.3}
+.hero-desc{font-size:15.5px;color:var(--muted);line-height:1.65;max-width:680px}.hero-desc strong{color:var(--fg)}
+.journey-mini{display:flex;align-items:center;justify-content:center;gap:0;margin-bottom:32px;flex-wrap:wrap}
+.jm-step{font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:600;letter-spacing:1px;padding:6px 12px;border-radius:6px;border:1px solid transparent;white-space:nowrap;transition:all .3s}
+.jm-conn{width:24px;height:2px;background:var(--border);position:relative;overflow:hidden;border-radius:1px}
+.jm-conn::after{content:'';position:absolute;inset:0;border-radius:1px}
+.jm-done{color:var(--green);background:var(--green-dim);border-color:var(--green-border)}
+.jm-done-conn::after{background:var(--green);opacity:.4}
+.jm-current{color:var(--accent);background:var(--accent-dim);border-color:var(--accent-border);box-shadow:0 0 14px rgba(0,229,255,.2);animation:miniPulse 2.5s ease-in-out infinite}
+.jm-active-conn::after{background:var(--accent);animation:connFlow 1.8s ease-in-out infinite}
+.jm-future{color:var(--step-future);background:rgba(255,255,255,.02);border-color:rgba(255,255,255,.06);opacity:.5}
+.jm-future-conn{opacity:.3}
+@keyframes miniPulse{0%,100%{box-shadow:0 0 14px rgba(0,229,255,.2)}50%{box-shadow:0 0 24px rgba(0,229,255,.35)}}
+@keyframes connFlow{0%{opacity:.3;transform:scaleX(.4) translateX(-100%)}50%{opacity:1;transform:scaleX(1) translateX(0)}100%{opacity:.3;transform:scaleX(.4) translateX(100%)}}
+.cards-row{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.info-card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:30px 26px;position:relative;overflow:hidden;transition:transform .4s,border-color .4s,box-shadow .4s;display:flex;flex-direction:column}
+.info-card:hover{transform:translateY(-5px);box-shadow:0 16px 44px rgba(0,0,0,.3)}
+.info-card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px}
+.card-what{border-color:rgba(0,229,255,.12)}.card-what:hover{border-color:rgba(0,229,255,.3)}
+.card-what::before{background:linear-gradient(90deg,var(--accent),rgba(0,229,255,.3))}
+.card-what .ic-icon{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.card-what .ic-label{color:var(--accent)}
+.card-why{border-color:rgba(188,19,254,.12)}.card-why:hover{border-color:rgba(188,19,254,.3)}
+.card-why::before{background:linear-gradient(90deg,var(--accent2),rgba(188,19,254,.3))}
+.card-why .ic-icon{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.card-why .ic-label{color:var(--accent2)}
+.ic-header{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+.ic-icon{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
+.ic-title{font-size:18px;font-weight:700;color:var(--fg)}
+.ic-label{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;font-weight:600}
+.ic-desc{font-size:14px;color:var(--muted);line-height:1.6;margin-bottom:20px}.ic-desc strong{color:var(--fg)}
+.feat-list{list-style:none;display:flex;flex-direction:column;gap:14px}
+.feat-list li{display:flex;gap:12px;align-items:flex-start;font-size:13.5px;color:var(--muted);line-height:1.5}
+.feat-icon{width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0;margin-top:1px}
+.fi-cyan{background:var(--accent-dim);color:var(--accent);border:1px solid rgba(0,229,255,.15)}
+.feat-list li strong{color:var(--fg)}
+.reason-list{list-style:none;display:flex;flex-direction:column;gap:12px}
+.reason-list li{display:flex;gap:12px;align-items:flex-start;font-size:13.5px;color:var(--muted);line-height:1.5}
+.reason-num{width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;flex-shrink:0;margin-top:1px}
+.rn-cyan{background:var(--accent-dim);color:var(--accent);border:1px solid rgba(0,229,255,.15)}
+.rn-purple{background:var(--accent2-dim);color:var(--accent2);border:1px solid rgba(188,19,254,.15)}
+.reason-list li strong{color:var(--fg)}
+.origin-badge{display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border-radius:8px;background:rgba(0,229,255,.05);border:1px solid rgba(0,229,255,.15);font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--accent);margin-bottom:16px}
+.origin-badge i{font-size:10px}
+
+/* ─── Frame 2: Flow Layout (FIXED) ─── */
+.flow-layout{width:100%;display:flex;gap:28px;align-items:flex-start}
+.flow-diagram{flex:1;min-width:0;display:flex;flex-direction:column;gap:0}
+.fd-step{display:flex;gap:14px;align-items:stretch}
+.fd-rail{display:flex;flex-direction:column;align-items:center;width:44px;flex-shrink:0}
+.fd-rail-node{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0;position:relative;z-index:2}
+.fd-rail-line{width:2px;flex:1;min-height:8px;background:var(--border);border-radius:1px}
+.fd-1 .fd-rail-node{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.fd-2 .fd-rail-node{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.fd-3 .fd-rail-node{background:var(--green-dim);color:var(--green);border:1px solid var(--green-border)}
+.fd-4 .fd-rail-node{background:var(--orange-dim);color:var(--orange);border:1px solid var(--orange-border)}
+.fd-step.fd-active .fd-rail-node{box-shadow:0 0 20px rgba(0,229,255,.2)}
+.fd-body{flex:1;min-width:0;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px 18px;position:relative;overflow:hidden;transition:border-color .4s}
+.fd-body::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;opacity:.5;transition:opacity .4s}
+.fd-step.fd-active .fd-body{border-color:rgba(255,255,255,.06)}.fd-step.fd-active .fd-body::before{opacity:1}
+.fd-1 .fd-body::before{background:var(--accent)}.fd-2 .fd-body::before{background:var(--accent2)}.fd-3 .fd-body::before{background:var(--green)}.fd-4 .fd-body::before{background:var(--orange)}
+.fd-header{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.fd-num{font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;width:22px;height:22px;border-radius:5px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.fd-1 .fd-num{background:var(--accent-dim);color:var(--accent);border:1px solid rgba(0,229,255,.2)}
+.fd-2 .fd-num{background:var(--accent2-dim);color:var(--accent2);border:1px solid rgba(188,19,254,.2)}
+.fd-3 .fd-num{background:var(--green-dim);color:var(--green);border:1px solid rgba(0,255,157,.2)}
+.fd-4 .fd-num{background:var(--orange-dim);color:var(--orange);border:1px solid rgba(255,138,0,.2)}
+.fd-title{font-size:14px;font-weight:700;color:var(--fg)}
+.fd-subtitle{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;margin-top:1px}
+.fd-1 .fd-subtitle{color:var(--accent)}.fd-2 .fd-subtitle{color:var(--accent2)}.fd-3 .fd-subtitle{color:var(--green)}.fd-4 .fd-subtitle{color:var(--orange)}
+.fd-desc{font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:10px}.fd-desc strong{color:var(--fg)}
+.fd-embed-chips{display:flex;gap:5px;flex-wrap:wrap}
+.fd-embed-chip{padding:4px 8px;border-radius:5px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:600;border:1px solid var(--accent-border);background:var(--accent-dim);color:var(--accent)}
+.encoder-blocks{display:flex;flex-direction:column;gap:5px}
+.enc-block{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:11px;font-weight:600;border:1px solid;transition:transform .3s}
+.enc-block:hover{transform:translateX(3px)}
+.eb-attn{background:rgba(0,229,255,.06);border-color:rgba(0,229,255,.15);color:var(--accent)}
+.eb-addnorm1{background:rgba(188,19,254,.05);border-color:rgba(188,19,254,.12);color:var(--accent2)}
+.eb-ffn{background:rgba(244,114,182,.05);border-color:rgba(244,114,182,.12);color:var(--pink)}
+.eb-addnorm2{background:rgba(188,19,254,.05);border-color:rgba(188,19,254,.12);color:var(--accent2)}
+.eb-icon{width:20px;height:20px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:8px;flex-shrink:0}
+.eb-attn .eb-icon{background:rgba(0,229,255,.12);color:var(--accent)}
+.eb-addnorm1 .eb-icon,.eb-addnorm2 .eb-icon{background:rgba(188,19,254,.1);color:var(--accent2)}
+.eb-ffn .eb-icon{background:rgba(244,114,182,.1);color:var(--pink)}
+.repeat-badge{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:5px;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;background:rgba(188,19,254,.08);color:var(--accent2);border:1px solid rgba(188,19,254,.15);margin-top:6px}
+.fd-output-vecs{display:flex;flex-direction:column;gap:3px}
+.fov-row{display:flex;align-items:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:9px;padding:3px 7px;background:rgba(0,0,0,.15);border-radius:4px}
+.fov-token{min-width:60px;font-weight:700;color:var(--green)}
+.fov-vec{color:rgba(0,255,157,.5)}
+.fd-next-box{display:flex;align-items:center;gap:10px;padding:10px 12px;background:rgba(255,138,0,.04);border:1px solid rgba(255,138,0,.12);border-radius:8px}
+.fd-next-icon{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;background:var(--orange-dim);color:var(--orange);border:1px solid var(--orange-border);flex-shrink:0}
+.fd-next-text{font-size:11px;color:var(--muted);line-height:1.4}.fd-next-text strong{color:var(--fg)}
+.flow-detail{flex:1;min-width:0;display:flex;flex-direction:column;gap:16px}
+.detail-card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px 18px;position:relative;overflow:hidden;transition:transform .4s,border-color .4s,box-shadow .4s}
+.detail-card:hover{transform:translateY(-3px);box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.detail-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.dc-selfattn{border-color:rgba(0,229,255,.12)}.dc-selfattn:hover{border-color:rgba(0,229,255,.25)}
+.dc-selfattn::before{background:var(--accent)}
+.dc-addnorm{border-color:rgba(188,19,254,.12)}.dc-addnorm:hover{border-color:rgba(188,19,254,.25)}
+.dc-addnorm::before{background:var(--accent2)}
+.dc-ffn{border-color:rgba(244,114,182,.12)}.dc-ffn:hover{border-color:rgba(244,114,182,.25)}
+.dc-ffn::before{background:var(--pink)}
+.dc-header{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.dc-icon{width:36px;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+.dci-selfattn{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.dci-addnorm{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.dci-ffn{background:var(--pink-dim);color:var(--pink);border:1px solid var(--pink-border)}
+.dc-title{font-size:15px;font-weight:700;color:var(--fg)}
+.dc-desc{font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:12px}.dc-desc strong{color:var(--fg)}
+.dc-visual{padding:12px;background:rgba(0,0,0,.2);border-radius:8px;border:1px solid var(--border)}
+.sa-matrix{display:grid;grid-template-columns:repeat(8,1fr);gap:2px}
+.sa-cell{aspect-ratio:1;border-radius:2px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:7px;font-weight:700;transition:transform .3s}.sa-cell:hover{transform:scale(1.15)}
+.sa-label{font-family:'JetBrains Mono',monospace;font-size:8px;color:var(--muted);text-align:center;padding:3px 0}
+.an-flow{display:flex;align-items:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:10px;flex-wrap:wrap}
+.an-box{padding:5px 8px;border-radius:5px;font-weight:600}
+.an-input{background:rgba(0,229,255,.06);color:var(--accent);border:1px solid rgba(0,229,255,.12)}
+.an-plus{color:var(--muted);opacity:.4;font-size:12px}
+.an-residual{background:rgba(188,19,254,.06);color:var(--accent2);border:1px solid rgba(188,19,254,.12)}
+.an-eq{color:var(--muted);opacity:.3}
+.an-output{background:rgba(0,255,157,.06);color:var(--green);border:1px solid rgba(0,255,157,.12)}
+.an-note{font-size:10px;color:var(--muted);margin-top:6px;line-height:1.4}.an-note strong{color:var(--fg)}
+.ffn-layers{display:flex;flex-direction:column;gap:4px}
+.ffn-layer{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:5px;font-family:'JetBrains Mono',monospace;font-size:10px}
+.fl-input{background:rgba(0,229,255,.05);color:var(--accent);border:1px solid rgba(0,229,255,.1)}
+.fl-expand{background:rgba(244,114,182,.06);color:var(--pink);border:1px solid rgba(244,114,182,.12)}
+.fl-activate{background:rgba(244,114,182,.04);color:var(--pink);border:1px solid rgba(244,114,182,.08);font-style:italic}
+.fl-output{background:rgba(0,255,157,.05);color:var(--green);border:1px solid rgba(0,255,157,.1)}
+.fl-dim{font-size:8px;opacity:.5;margin-left:auto}
+
+/* ─── Frame 3 ─── */
+.layer-layout{width:100%;display:flex;flex-direction:column;gap:28px}
+.layer-diagram{position:relative;width:100%;background:var(--card);border:1px solid var(--border);border-radius:20px;padding:28px 24px;overflow:hidden}
+.layer-diagram::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,var(--accent),var(--accent2),var(--pink))}
+.ld-title{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:20px;display:flex;align-items:center;gap:8px}
+.ld-title i{font-size:12px;color:var(--accent)}
+.ld-stages{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.ld-stage{border-radius:16px;padding:22px 20px;position:relative;overflow:hidden;transition:transform .4s,border-color .4s,box-shadow .4s;border:1px solid var(--border);background:rgba(0,0,0,.15)}
+.ld-stage:hover{transform:translateY(-3px);box-shadow:0 8px 28px rgba(0,0,0,.3)}
+.ls-attn{border-color:rgba(0,229,255,.15)}.ls-attn:hover{border-color:rgba(0,229,255,.3)}
+.ls-attn::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:var(--accent)}
+.ls-ffn{border-color:rgba(244,114,182,.15)}.ls-ffn:hover{border-color:rgba(244,114,182,.3)}
+.ls-ffn::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:var(--pink)}
+.ls-header{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.ls-icon{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
+.lsi-attn{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.lsi-ffn{background:var(--pink-dim);color:var(--pink);border:1px solid var(--pink-border)}
+.ls-title{font-size:16px;font-weight:700;color:var(--fg)}
+.ls-subtitle{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;margin-top:1px}
+.ls-attn .ls-subtitle{color:var(--accent)}
+.ls-ffn .ls-subtitle{color:var(--pink)}
+.ls-desc{font-size:12.5px;color:var(--muted);line-height:1.5;margin-bottom:14px}
+.ls-desc strong{color:var(--fg)}
+.attn-canvas-wrap{position:relative;height:220px;background:rgba(0,0,0,.2);border-radius:10px;border:1px solid var(--border);overflow:hidden}
+.attn-canvas-wrap canvas{width:100%;height:100%}
+.ffn-token-rows{display:flex;flex-direction:column;gap:5px}
+.ffn-tok-row{display:flex;align-items:center;gap:8px;font-family:'JetBrains Mono',monospace;font-size:10px;padding:5px 8px;background:rgba(0,0,0,.15);border-radius:5px;border-left:2px solid var(--pink);transition:background .3s}
+.ffn-tok-row:hover{background:rgba(244,114,182,.06)}
+.ft-token{min-width:58px;font-weight:700;color:var(--pink)}
+.ft-arrow{color:var(--muted);opacity:.3;font-size:8px}
+.ft-ffn{background:rgba(244,114,182,.08);color:var(--pink);border:1px solid rgba(244,114,182,.15);padding:2px 6px;border-radius:3px;font-size:9px;font-weight:600}
+.ft-out{color:var(--green);font-size:9px}
+.add-norm-strip{margin-top:4px;padding:16px 20px;background:var(--card);border:1px solid var(--border);border-radius:14px;position:relative;overflow:hidden}
+.add-norm-strip::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:var(--accent2)}
+.an-strip-title{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.ans-icon{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:13px;background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border);flex-shrink:0}
+.ans-title{font-size:14px;font-weight:700;color:var(--fg)}
+.ans-subtitle{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent2);margin-top:1px}
+.an-strip-flow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.asf-box{padding:7px 12px;border-radius:7px;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600}
+.asf-orig{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.asf-plus{color:var(--muted);opacity:.4;font-size:14px}
+.asf-resid{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border);position:relative;overflow:hidden}
+.asf-resid::after{content:'';position:absolute;top:0;left:-100%;width:100%;height:100%;background:linear-gradient(90deg,transparent,rgba(188,19,254,.15),transparent);animation:residFlow 2.5s ease-in-out infinite}
+@keyframes residFlow{0%{left:-100%}100%{left:100%}}
+.asf-eq{color:var(--muted);opacity:.3}
+.asf-norm{background:var(--green-dim);color:var(--green);border:1px solid var(--green-border)}
+.an-strip-note{font-size:11.5px;color:var(--muted);line-height:1.5;margin-top:12px}
+.an-strip-note strong{color:var(--fg)}
+.layer-cards{display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px}
+.lc{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:22px 18px;position:relative;overflow:hidden;transition:transform .4s,border-color .4s,box-shadow .4s}
+.lc:hover{transform:translateY(-3px);box-shadow:0 10px 28px rgba(0,0,0,.25)}
+.lc::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.lc-1::before{background:var(--accent)}.lc-1:hover{border-color:rgba(0,229,255,.25)}
+.lc-2::before{background:var(--pink)}.lc-2:hover{border-color:rgba(244,114,182,.25)}
+.lc-3::before{background:var(--accent2)}.lc-3:hover{border-color:rgba(188,19,254,.25)}
+.lc-icon{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:15px;margin-bottom:12px}
+.lci-1{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.lci-2{background:var(--pink-dim);color:var(--pink);border:1px solid var(--pink-border)}
+.lci-3{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.lc h4{font-size:14px;font-weight:700;color:var(--fg);margin-bottom:8px}
+.lc p{font-size:12.5px;color:var(--muted);line-height:1.5}.lc p strong{color:var(--fg)}
+
+/* ─── Frame 4 ─── */
+.stack-layout{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:start}
+.stack-visual{display:flex;gap:16px;position:relative}
+.sv-depth-bar{display:flex;flex-direction:column;align-items:center;gap:8px;padding-top:8px;padding-bottom:8px;flex-shrink:0}
+.sv-depth-label{font-family:'JetBrains Mono',monospace;font-size:8px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.sv-depth-track{width:4px;flex:1;border-radius:2px;background:linear-gradient(to bottom,var(--accent),var(--accent2),var(--pink),var(--amber));opacity:.35;position:relative;overflow:hidden}
+.sv-depth-track::after{content:'';position:absolute;left:0;right:0;height:30px;border-radius:2px;background:linear-gradient(to bottom,var(--accent),var(--amber));opacity:.7;animation:depthPulse 4s ease-in-out infinite}
+@keyframes depthPulse{0%{top:-30px;opacity:0}10%{opacity:.7}90%{opacity:.7}100%{top:calc(100% + 30px);opacity:0}}
+.sv-layers{flex:1;display:flex;flex-direction:column;gap:0}
+.sv-layer{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px 18px;position:relative;overflow:hidden;transition:transform .4s,border-color .4s,box-shadow .4s}
+.sv-layer:hover{transform:translateX(4px);box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.sv-layer::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.sv-l1{border-color:rgba(0,229,255,.12)}.sv-l1:hover{border-color:rgba(0,229,255,.3)}.sv-l1::before{background:var(--accent)}
+.sv-l2{border-color:rgba(188,19,254,.12)}.sv-l2:hover{border-color:rgba(188,19,254,.3)}.sv-l2::before{background:var(--accent2)}
+.sv-l3{border-color:rgba(244,114,182,.12)}.sv-l3:hover{border-color:rgba(244,114,182,.3)}.sv-l3::before{background:var(--pink)}
+.sv-ln{border-color:rgba(251,191,36,.12)}.sv-ln:hover{border-color:rgba(251,191,36,.3)}.sv-ln::before{background:var(--amber)}
+.svl-header{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.svl-num{font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;width:24px;height:24px;border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.sv-l1 .svl-num{background:var(--accent-dim);color:var(--accent);border:1px solid rgba(0,229,255,.2)}
+.sv-l2 .svl-num{background:var(--accent2-dim);color:var(--accent2);border:1px solid rgba(188,19,254,.2)}
+.sv-l3 .svl-num{background:var(--pink-dim);color:var(--pink);border:1px solid rgba(244,114,182,.2)}
+.sv-ln .svl-num{background:var(--amber-dim);color:var(--amber);border:1px solid rgba(251,191,36,.2)}
+.svl-title{font-size:14px;font-weight:700;color:var(--fg)}
+.svl-subtitle{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;margin-top:1px}
+.sv-l1 .svl-subtitle{color:var(--accent)}.sv-l2 .svl-subtitle{color:var(--accent2)}.sv-l3 .svl-subtitle{color:var(--pink)}.sv-ln .svl-subtitle{color:var(--amber)}
+.svl-desc{font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:10px}.svl-desc strong{color:var(--fg)}
+.svl-tags{display:flex;gap:5px;flex-wrap:wrap}
+.svl-tag{padding:4px 9px;border-radius:5px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:600;border:1px solid}
+.sv-l1 .svl-tag{background:var(--accent-dim);color:var(--accent);border-color:rgba(0,229,255,.2)}
+.sv-l2 .svl-tag{background:var(--accent2-dim);color:var(--accent2);border-color:rgba(188,19,254,.2)}
+.sv-l3 .svl-tag{background:var(--pink-dim);color:var(--pink);border-color:rgba(244,114,182,.2)}
+.sv-ln .svl-tag{background:var(--amber-dim);color:var(--amber);border-color:rgba(251,191,36,.2)}
+.sv-conn{display:flex;justify-content:center;padding:2px 0 2px 40px}.sv-conn-line{width:2px;height:12px;background:var(--border);border-radius:1px}
+.sv-conn-dots{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px 0 4px 40px}.sv-conn-dot{width:3px;height:3px;border-radius:50%;background:var(--muted);opacity:.3}
+.sv-l1{animation:lglow1 5s ease-in-out infinite}.sv-l2{animation:lglow2 5s ease-in-out infinite;animation-delay:1.25s}.sv-l3{animation:lglow3 5s ease-in-out infinite;animation-delay:2.5s}.sv-ln{animation:lglow4 5s ease-in-out infinite;animation-delay:3.75s}
+@keyframes lglow1{0%,100%{box-shadow:none}50%{box-shadow:0 0 18px rgba(0,229,255,.12)}}
+@keyframes lglow2{0%,100%{box-shadow:none}50%{box-shadow:0 0 18px rgba(188,19,254,.12)}}
+@keyframes lglow3{0%,100%{box-shadow:none}50%{box-shadow:0 0 18px rgba(244,114,182,.12)}}
+@keyframes lglow4{0%,100%{box-shadow:none}50%{box-shadow:0 0 18px rgba(251,191,36,.12)}}
+.stack-detail{display:flex;flex-direction:column;gap:20px}
+.sd-card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:24px 22px;position:relative;overflow:hidden;transition:transform .4s,border-color .4s,box-shadow .4s}
+.sd-card:hover{transform:translateY(-3px);box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.sd-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.sd-1::before{background:var(--accent)}.sd-1:hover{border-color:rgba(0,229,255,.25)}
+.sd-2::before{background:linear-gradient(90deg,var(--accent2),var(--amber))}.sd-2:hover{border-color:rgba(188,19,254,.25)}
+.sd-3::before{background:var(--amber)}.sd-3:hover{border-color:rgba(251,191,36,.25)}
+.sd-header{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.sd-icon{width:40px;height:40px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
+.sdi-1{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.sdi-2{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.sdi-3{background:var(--amber-dim);color:var(--amber);border:1px solid var(--amber-border)}
+.sd-title{font-size:16px;font-weight:700;color:var(--fg)}
+.sd-desc{font-size:13px;color:var(--muted);line-height:1.55}.sd-desc strong{color:var(--fg)}
+.sd-visual{padding:14px;background:rgba(0,0,0,.2);border-radius:10px;border:1px solid var(--border);margin-top:12px}
+.progression-row{display:flex;align-items:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:10px;flex-wrap:wrap}
+.prog-box{padding:5px 10px;border-radius:6px;font-weight:600}
+.prog-surface{background:var(--accent-dim);color:var(--accent);border:1px solid rgba(0,229,255,.15)}
+.prog-arrow{color:var(--muted);opacity:.3;font-size:9px}
+.prog-syntactic{background:var(--accent2-dim);color:var(--accent2);border:1px solid rgba(188,19,254,.15)}
+.prog-semantic{background:var(--pink-dim);color:var(--pink);border:1px solid rgba(244,114,182,.15)}
+.prog-abstract{background:var(--amber-dim);color:var(--amber);border:1px solid rgba(251,191,36,.15)}
+.model-sizes{display:flex;flex-direction:column;gap:10px}
+.ms-row{display:flex;align-items:center;gap:10px;font-size:12px}
+.ms-label{min-width:60px;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700}
+.ms-bar-track{flex:1;height:10px;background:rgba(0,0,0,.3);border-radius:5px;overflow:hidden;position:relative}
+.ms-bar{height:100%;border-radius:5px;position:relative;overflow:hidden}
+.ms-bar-1{background:linear-gradient(90deg,var(--accent),var(--accent2));width:25%}
+.ms-bar-2{background:linear-gradient(90deg,var(--accent2),var(--pink));width:55%}
+.ms-bar-3{background:linear-gradient(90deg,var(--pink),var(--amber));width:88%}
+.ms-bar::after{content:'';position:absolute;top:0;left:-100%;width:100%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.15),transparent);animation:barShimmer 2.5s ease-in-out infinite}
+@keyframes barShimmer{0%{left:-100%}100%{left:100%}}
+.ms-count{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);min-width:35px;text-align:right}
+.ms-note{font-size:10px;color:var(--muted);margin-top:8px;opacity:.55;line-height:1.3}
+.stack-summary{width:100%;display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px}
+.ss-card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:22px 18px;position:relative;overflow:hidden;transition:transform .4s,border-color .4s,box-shadow .4s}
+.ss-card:hover{transform:translateY(-3px);box-shadow:0 10px 28px rgba(0,0,0,.25)}
+.ss-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.ss-1::before{background:var(--accent)}.ss-1:hover{border-color:rgba(0,229,255,.25)}
+.ss-2::before{background:var(--accent2)}.ss-2:hover{border-color:rgba(188,19,254,.25)}
+.ss-3::before{background:var(--amber)}.ss-3:hover{border-color:rgba(251,191,36,.25)}
+.ss-icon{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:15px;margin-bottom:12px}
+.ssi-1{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.ssi-2{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.ssi-3{background:var(--amber-dim);color:var(--amber);border:1px solid var(--amber-border)}
+.ss-card h4{font-size:14px;font-weight:700;color:var(--fg);margin-bottom:8px}
+.ss-card p{font-size:12.5px;color:var(--muted);line-height:1.5}.ss-card p strong{color:var(--fg)}
+
+/* ─── Frame 5 ─── */
+.ex-layout{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:start}
+.ex-steps{display:flex;flex-direction:column;gap:14px}
+.ex-step{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px 20px;position:relative;overflow:hidden;transition:transform .4s,border-color .4s,box-shadow .4s;border-left:4px solid var(--border)}
+.ex-step:hover{transform:translateX(4px);box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.es-1{border-left-color:var(--accent)}.es-1:hover{border-color:rgba(0,229,255,.25);border-left-color:var(--accent)}
+.es-2{border-left-color:var(--accent2)}.es-2:hover{border-color:rgba(188,19,254,.25);border-left-color:var(--accent2)}
+.es-3{border-left-color:var(--pink)}.es-3:hover{border-color:rgba(244,114,182,.25);border-left-color:var(--pink)}
+.es-4{border-left-color:var(--amber)}.es-4:hover{border-color:rgba(251,191,36,.25);border-left-color:var(--amber)}
+.exs-header{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.exs-icon{width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0}
+.esi-1{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.esi-2{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.esi-3{background:var(--pink-dim);color:var(--pink);border:1px solid var(--pink-border)}
+.esi-4{background:var(--amber-dim);color:var(--amber);border:1px solid var(--amber-border)}
+.exs-title{font-size:14px;font-weight:700;color:var(--fg)}
+.exs-subtitle{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;margin-top:1px}
+.es-1 .exs-subtitle{color:var(--accent)}.es-2 .exs-subtitle{color:var(--accent2)}.es-3 .exs-subtitle{color:var(--pink)}.es-4 .exs-subtitle{color:var(--amber)}
+.exs-desc{font-size:12px;color:var(--muted);line-height:1.5}.exs-desc strong{color:var(--fg)}
+.ex-visual-wrap{position:sticky;top:36px}
+.ex-visual{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:28px 24px;position:relative;overflow:hidden}
+.ex-visual::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,var(--accent),var(--accent2),var(--pink),var(--amber))}
+.exv-title{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:20px;display:flex;align-items:center;gap:8px}
+.exv-title i{font-size:12px;color:var(--accent)}
+.exv-stage{margin-bottom:18px}
+.exv-stage-label{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:8px}
+.exv-label-emb{color:var(--accent)}.exv-label-attn{color:var(--accent2)}.exv-label-ctx{color:var(--pink)}.exv-label-out{color:var(--amber)}
+.exv-tokens{display:flex;gap:4px;flex-wrap:wrap}
+.exv-token{padding:4px 8px;border-radius:5px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:600;border:1px solid}
+.exv-t-emb{background:var(--accent-dim);color:var(--accent);border-color:rgba(0,229,255,.2)}
+.exv-t-ctx{background:linear-gradient(135deg,rgba(0,229,255,.08),rgba(244,114,182,.08));color:var(--pink);border-color:rgba(244,114,182,.2)}
+.exv-connector{display:flex;justify-content:center;padding:6px 0;position:relative}
+.exv-conn-line{width:2px;height:20px;background:var(--border);border-radius:1px}
+.exv-attention{position:relative;padding:20px;background:rgba(0,0,0,.15);border-radius:12px;border:1px solid rgba(188,19,254,.15);display:flex;justify-content:center;align-items:center;min-height:90px;overflow:hidden}
+.exv-attention::before{content:'';position:absolute;inset:15%;background:radial-gradient(circle,rgba(188,19,254,0.12) 0%,transparent 70%);border-radius:50%;animation:netPulse 3s ease-in-out infinite}
+@keyframes netPulse{0%,100%{transform:scale(0.95);opacity:0.6}50%{transform:scale(1.05);opacity:1}}
+.exv-prediction{display:flex;align-items:center;gap:14px;padding:16px;background:rgba(0,0,0,.12);border-radius:12px;border:1px solid rgba(251,191,36,.12)}
+.exv-pred-icon{width:44px;height:44px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:18px;background:var(--amber-dim);color:var(--amber);border:1px solid var(--amber-border);flex-shrink:0}
+.exv-pred-text{font-size:12.5px;color:var(--muted);line-height:1.5}.exv-pred-text strong{color:var(--fg)}
+
+/* ─── Frame 6 ─── */
+.analogy-layout{width:100%;display:flex;flex-direction:column;gap:28px}
+.analogy-flow{width:100%;display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:0;align-items:stretch}
+.af-card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:28px 24px;position:relative;overflow:hidden;transition:transform .4s,border-color .4s,box-shadow .4s;display:flex;flex-direction:column;align-items:center;text-align:center}
+.af-card:hover{transform:translateY(-5px);box-shadow:0 16px 40px rgba(0,0,0,.35)}
+.af-card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px}
+.af-books{border-color:rgba(0,229,255,.12)}.af-books:hover{border-color:rgba(0,229,255,.3)}
+.af-books::before{background:var(--accent)}
+.af-discuss{border-color:rgba(188,19,254,.12)}.af-discuss:hover{border-color:rgba(188,19,254,.3)}
+.af-discuss::before{background:var(--accent2)}
+.af-understand{border-color:rgba(251,191,36,.12)}.af-understand:hover{border-color:rgba(251,191,36,.3)}
+.af-understand::before{background:var(--amber)}
+.af-icon-wrap{width:80px;height:80px;border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:32px;margin-bottom:18px;position:relative}
+.afiw-books{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.afiw-discuss{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.afiw-understand{background:var(--amber-dim);color:var(--amber);border:1px solid var(--amber-border)}
+.af-icon-wrap::after{content:'';position:absolute;inset:-4px;border-radius:24px;opacity:0;transition:opacity .4s}
+.af-card:hover .af-icon-wrap::after{opacity:1}
+.af-books .af-icon-wrap::after{box-shadow:0 0 24px rgba(0,229,255,.2)}
+.af-discuss .af-icon-wrap::after{box-shadow:0 0 24px rgba(188,19,254,.2)}
+.af-understand .af-icon-wrap::after{box-shadow:0 0 24px rgba(251,191,36,.2)}
+.af-label{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;margin-bottom:6px}
+.af-books .af-label{color:var(--accent)}
+.af-discuss .af-label{color:var(--accent2)}
+.af-understand .af-label{color:var(--amber)}
+.af-title{font-size:18px;font-weight:700;color:var(--fg);margin-bottom:8px}
+.af-desc{font-size:13px;color:var(--muted);line-height:1.55}.af-desc strong{color:var(--fg)}
+.af-book-stack{display:flex;flex-direction:column;gap:4px;margin-top:16px;width:100%}
+.af-book{height:14px;border-radius:3px;transition:transform .3s}
+.af-book:hover{transform:scaleX(1.05)}
+.af-b1{background:rgba(0,229,255,.25);width:90%}.af-b2{background:rgba(0,229,255,.18);width:80%}.af-b3{background:rgba(0,229,255,.12);width:85%}.af-b4{background:rgba(0,229,255,.08);width:70%}
+.af-experts{display:flex;gap:8px;justify-content:center;margin-top:16px}
+.af-expert{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;position:relative}
+.afe-1{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.afe-2{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.afe-3{background:var(--pink-dim);color:var(--pink);border:1px solid var(--pink-border)}
+.af-expert::after{content:'';position:absolute;inset:-3px;border-radius:50%;border:1px dashed rgba(255,255,255,.08);animation:expertPulse 3s ease-in-out infinite}
+.afe-1::after{animation-delay:0s}.afe-2::after{animation-delay:1s}.afe-3::after{animation-delay:2s}
+@keyframes expertPulse{0%,100%{transform:scale(1);opacity:0}50%{transform:scale(1.2);opacity:1}}
+.af-speech{position:absolute;top:-8px;right:-14px;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:9px;background:var(--card2);border:1px solid var(--border);color:var(--accent2)}
+.af-lightbulb-wrap{position:relative;margin-top:16px;display:flex;justify-content:center}
+.af-lightbulb{font-size:48px;color:var(--amber);filter:drop-shadow(0 0 16px rgba(251,191,36,.4));animation:bulbGlow 2.5s ease-in-out infinite}
+@keyframes bulbGlow{0%,100%{filter:drop-shadow(0 0 16px rgba(251,191,36,.3))}50%{filter:drop-shadow(0 0 28px rgba(251,191,36,.6))}}
+.af-arrow{display:flex;align-items:center;justify-content:center;padding:0 8px;flex-shrink:0}
+.af-arrow-inner{display:flex;flex-direction:column;align-items:center;gap:4px}
+.af-arrow-line{width:40px;height:2px;background:linear-gradient(90deg,var(--border),var(--accent2));border-radius:1px;position:relative;overflow:hidden}
+.af-arrow-line::after{content:'';position:absolute;top:0;left:-100%;width:100%;height:100%;background:linear-gradient(90deg,transparent,rgba(188,19,254,.4),transparent);animation:arrowFlow 2s ease-in-out infinite}
+@keyframes arrowFlow{0%{left:-100%}100%{left:100%}}
+.af-arrow-head{color:var(--accent2);font-size:12px;opacity:.5}
+.analogy-note{width:100%;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px 24px;display:flex;align-items:flex-start;gap:14px}
+.an-note-icon{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:16px;background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border);flex-shrink:0}
+.an-note-text{font-size:13px;color:var(--muted);line-height:1.55}.an-note-text strong{color:var(--fg)}
+
+/* ─── Frame 7 ─── */
+.final-layout{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
+.takeaway-card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:30px 26px;position:relative;overflow:hidden;transition:transform .4s,box-shadow .4s}
+.takeaway-card:hover{transform:translateY(-4px);box-shadow:0 14px 40px rgba(0,0,0,.3)}
+.takeaway-card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,var(--accent),var(--accent2),var(--pink),var(--amber))}
+.tk-header{display:flex;align-items:center;gap:14px;margin-bottom:22px}
+.tk-icon{width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:20px;background:linear-gradient(135deg,var(--accent-dim),var(--accent2-dim));color:var(--accent);border:1px solid var(--accent-border);flex-shrink:0}
+.tk-title{font-size:20px;font-weight:800;color:var(--fg)}
+.tk-subtitle{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-top:2px}
+.tk-list{list-style:none;display:flex;flex-direction:column;gap:14px}
+.tk-list li{display:flex;gap:14px;align-items:flex-start;font-size:14px;color:var(--muted);line-height:1.55;padding:14px 16px;background:rgba(0,0,0,.15);border-radius:12px;border:1px solid var(--border);transition:transform .3s,border-color .3s}
+.tk-list li:hover{transform:translateX(4px)}
+.tk-list li:nth-child(1):hover{border-color:rgba(0,229,255,.2)}
+.tk-list li:nth-child(2):hover{border-color:rgba(188,19,254,.2)}
+.tk-list li:nth-child(3):hover{border-color:rgba(244,114,182,.2)}
+.tk-list li:nth-child(4):hover{border-color:rgba(251,191,36,.2)}
+.tk-list li strong{color:var(--fg)}
+.tk-num{width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;flex-shrink:0;margin-top:1px}
+.tkn-1{background:var(--accent-dim);color:var(--accent);border:1px solid rgba(0,229,255,.2)}
+.tkn-2{background:var(--accent2-dim);color:var(--accent2);border:1px solid rgba(188,19,254,.2)}
+.tkn-3{background:var(--pink-dim);color:var(--pink);border:1px solid rgba(244,114,182,.2)}
+.tkn-4{background:var(--amber-dim);color:var(--amber);border:1px solid rgba(251,191,36,.2)}
+.nextup-card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:30px 26px;position:relative;overflow:hidden;transition:transform .4s,box-shadow .4s}
+.nextup-card:hover{transform:translateY(-4px);box-shadow:0 14px 40px rgba(0,0,0,.3)}
+.nextup-card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,var(--orange),var(--amber))}
+.nu-header{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+.nu-icon{width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:20px;background:var(--orange-dim);color:var(--orange);border:1px solid var(--orange-border);flex-shrink:0}
+.nu-title{font-size:20px;font-weight:800;color:var(--fg)}
+.nu-subtitle{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--orange);margin-top:2px}
+.nu-step-badge{display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border-radius:8px;background:var(--orange-dim);border:1px solid var(--orange-border);font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;color:var(--orange);margin-bottom:16px}
+.nu-desc{font-size:14px;color:var(--muted);line-height:1.6;margin-bottom:20px}.nu-desc strong{color:var(--fg)}
+.nu-preview{padding:18px;background:rgba(0,0,0,.2);border-radius:14px;border:1px solid rgba(255,138,0,.1)}
+.nu-preview-title{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:12px;display:flex;align-items:center;gap:6px}
+.nu-preview-title i{color:var(--orange);font-size:10px}
+.nu-topics{display:flex;flex-direction:column;gap:8px}
+.nu-topic{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;font-size:12.5px;color:var(--muted);background:rgba(0,0,0,.12);border:1px solid var(--border);transition:transform .3s,border-color .3s}
+.nu-topic:hover{transform:translateX(3px);border-color:rgba(255,138,0,.15)}
+.nu-topic-icon{width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0;background:var(--orange-dim);color:var(--orange);border:1px solid rgba(255,138,0,.15)}
+.nu-topic strong{color:var(--fg)}
+
+.nav-bar{position:absolute;bottom:22px;left:50%;transform:translateX(-50%) translateY(14px);display:flex;align-items:center;gap:12px;z-index:10;opacity:0;transition:opacity .4s,transform .4s;pointer-events:none}
+.nav-bar.nav-show{opacity:1;transform:translateX(-50%) translateY(0);pointer-events:auto}
+.nav-dot{width:10px;height:10px;border-radius:50%;background:var(--border);cursor:pointer;transition:all .35s;border:none;outline:none;padding:0}
+.nav-dot.active{background:var(--accent);box-shadow:0 0 12px rgba(0,229,255,.5);width:28px;border-radius:5px}
+.nav-dot:hover:not(.active){background:var(--muted)}
+.nav-btn{width:38px;height:38px;border-radius:50%;border:1px solid var(--border);background:rgba(15,22,41,.88);color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .3s;font-size:13px;backdrop-filter:blur(8px)}
+.nav-btn:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-dim)}
+.nav-btn:disabled{opacity:.2;cursor:not-allowed;pointer-events:none}
+.step-counter{position:absolute;bottom:26px;right:34px;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);z-index:10;letter-spacing:1px;opacity:0;transform:translateY(10px);transition:opacity .4s,transform .4s;pointer-events:none}
+.step-counter.nav-show{opacity:1;transform:translateY(0)}
+.step-counter .current{color:var(--accent);font-weight:600}
+@media(max-width:900px){
+  .cards-row,.stack-layout,.ex-layout,.final-layout{grid-template-columns:1fr;gap:20px}
+  .flow-layout{flex-direction:column;gap:20px}
+  .frame-inner{padding:24px 18px 70px}
+  .journey-mini{gap:2px}.jm-conn{width:12px}.jm-step{font-size:9px;padding:5px 8px}
+  .ld-stages{grid-template-columns:1fr}.layer-cards,.stack-summary{grid-template-columns:1fr}
+  .an-strip-flow{gap:6px}.asf-box{font-size:10px;padding:5px 8px}
+  .sv-depth-bar{display:none}
+  .progression-row{font-size:9px}.prog-box{padding:4px 7px}
+  .ex-visual-wrap{position:static}
+  .analogy-flow{grid-template-columns:1fr;gap:16px}.af-arrow{padding:8px 0}.af-arrow-line{width:2px;height:24px}.af-arrow-head{transform:rotate(90deg)}
+  .nav-dots-wrap{flex-wrap:wrap;justify-content:center}
+}
+@media(prefers-reduced-motion:reduce){*{transition-duration:0s!important;animation:none!important}}
+</style>
+</head>
+<body>
+<canvas class="bg-canvas" id="bgCanvas"></canvas>
+<div class="app">
+<nav class="topbar"><div class="topbar-left"><i class="fas fa-microchip"></i><span>HOW LLM WORKS</span></div><div class="topbar-right" id="topbarStep">STEP 4: TRANSFORMER MODEL</div></nav>
+<main class="stage" id="stage">
+
+<!-- ═══ FRAME 1 ═══ -->
+<section class="frame active" data-step="0" data-label="STEP 4: TRANSFORMER MODEL">
+<div class="frame-inner">
+<section class="hero">
+<div class="journey-mini rv" data-rv="0"><span class="jm-step jm-done">Input</span><span class="jm-conn jm-done-conn"></span><span class="jm-step jm-done">Tokenization</span><span class="jm-conn jm-done-conn"></span><span class="jm-step jm-done">Embeddings</span><span class="jm-conn jm-active-conn"></span><span class="jm-step jm-current">Transformer</span><span class="jm-conn jm-future-conn"></span><span class="jm-step jm-future">Output</span></div>
+<div class="step-badge rv" data-rv="1"><i class="fas fa-layer-group"></i> STEP 04</div>
+<h1 class="hero-title rv" data-rv="2">STEP 4<br><span class="grad">TRANSFORMER MODEL</span></h1>
+<p class="hero-subtitle rv" data-rv="3">The engine that uses attention to understand context.</p>
+<p class="hero-desc rv" data-rv="4">The Transformer processes embedding vectors through <strong>multiple layers</strong>, using <strong>self-attention</strong> to build deep contextual representations.</p>
+</section>
+<section class="cards-row">
+<div class="info-card card-what rv rv-scale" data-rv="5"><div class="ic-header"><div class="ic-icon"><i class="fas fa-microchip"></i></div><div><div class="ic-label">Definition</div><div class="ic-title">What Is the Transformer Model?</div></div></div><div class="origin-badge rv" data-rv="6"><i class="fas fa-file-alt"></i> Introduced in "Attention Is All You Need" (2017)</div><div class="ic-desc">The Transformer is a <strong>deep learning architecture based entirely on attention</strong>, discarding recurrence and convolutions entirely.</div><ul class="feat-list"><li class="rv" data-rv="7"><div class="feat-icon fi-cyan"><i class="fas fa-bolt"></i></div><span>Processes all tokens <strong>in parallel</strong></span></li><li class="rv" data-rv="8"><div class="feat-icon fi-cyan"><i class="fas fa-project-diagram"></i></div><span>Captures <strong>relationships between every token pair</strong></span></li><li class="rv" data-rv="9"><div class="feat-icon fi-cyan"><i class="fas fa-layer-group"></i></div><span><strong>Stacks multiple layers</strong> for complex patterns</span></li><li class="rv" data-rv="10"><div class="feat-icon fi-cyan"><i class="fas fa-crown"></i></div><span>The <strong>backbone of modern LLMs</strong></span></li></ul></div>
+<div class="info-card card-why rv rv-scale" data-rv="11"><div class="ic-header"><div class="ic-icon"><i class="fas fa-rocket"></i></div><div><div class="ic-label">Advantages</div><div class="ic-title">Why Transformers Are Powerful</div></div></div><ul class="reason-list"><li class="rv" data-rv="12"><div class="reason-num rn-cyan">1</div><span><strong>See the entire sequence at once</strong></span></li><li class="rv" data-rv="13"><div class="reason-num rn-cyan">2</div><span><strong>Capture long-range dependencies</strong></span></li><li class="rv" data-rv="14"><div class="reason-num rn-purple">3</div><span><strong>Highly parallelizable</strong> for GPU acceleration</span></li><li class="rv" data-rv="15"><div class="reason-num rn-purple">4</div><span><strong>Scalable</strong> with more data and parameters</span></li><li class="rv" data-rv="16"><div class="reason-num rn-purple">5</div><span><strong>Flexible</strong> across text, images, audio, code</span></li></ul></div>
+</section>
+</div>
+</section>
+
+<!-- ═══ FRAME 2: FIXED LAYOUT ═══ -->
+<section class="frame" data-step="1" data-label="HOW IT WORKS">
+<div class="frame-inner">
+<div class="sec-title"><div class="step-badge rv" data-rv="0"><i class="fas fa-sitemap"></i> HIGH-LEVEL FLOW</div><h2 class="rv" data-rv="1">How the Transformer <span class="grad">Works</span></h2><p class="rv" data-rv="2">Follow the journey from input embeddings through encoder layers to output representations.</p></div>
+<div class="flow-layout">
+
+<!-- LEFT: Flow Diagram -->
+<div class="flow-diagram rv rv-scale" data-rv="3">
+  <div class="fd-step fd-1 fd-active rv" data-rv="4">
+    <div class="fd-rail"><div class="fd-rail-node"><i class="fas fa-vector-square"></i></div><div class="fd-rail-line"></div></div>
+    <div class="fd-body"><div class="fd-header"><div class="fd-num">1</div><div><div class="fd-title">Input Embeddings</div><div class="fd-subtitle">Token vectors from Step 3</div></div></div><div class="fd-desc">Each token's embedding vector enters the Transformer.</div><div class="fd-embed-chips"><div class="fd-embed-chip">Explain</div><div class="fd-embed-chip">photo</div><div class="fd-embed-chip">##syn</div><div class="fd-embed-chip">##thesis</div><div class="fd-embed-chip">in</div><div class="fd-embed-chip">simple</div><div class="fd-embed-chip">terms</div><div class="fd-embed-chip">.</div></div></div>
+  </div>
+  <div class="fd-step fd-2 rv" data-rv="5">
+    <div class="fd-rail"><div class="fd-rail-node"><i class="fas fa-layer-group"></i></div><div class="fd-rail-line"></div></div>
+    <div class="fd-body"><div class="fd-header"><div class="fd-num">2</div><div><div class="fd-title">Transformer Encoder Layers</div><div class="fd-subtitle">Repeated N times</div></div></div><div class="fd-desc">Each layer transforms representations through <strong>self-attention</strong> and <strong>feed-forward</strong> operations.</div><div class="encoder-blocks"><div class="enc-block eb-attn"><div class="eb-icon"><i class="fas fa-eye"></i></div><span>Multi-Head Self-Attention</span></div><div class="enc-block eb-addnorm1"><div class="eb-icon"><i class="fas fa-plus-circle"></i></div><span>Add & Layer Norm</span></div><div class="enc-block eb-ffn"><div class="eb-icon"><i class="fas fa-network-wired"></i></div><span>Feed Forward Network</span></div><div class="enc-block eb-addnorm2"><div class="eb-icon"><i class="fas fa-plus-circle"></i></div><span>Add & Layer Norm</span></div></div><div class="repeat-badge"><i class="fas fa-redo"></i> Repeated xN</div></div>
+  </div>
+  <div class="fd-step fd-3 rv" data-rv="6">
+    <div class="fd-rail"><div class="fd-rail-node"><i class="fas fa-brain"></i></div><div class="fd-rail-line"></div></div>
+    <div class="fd-body"><div class="fd-header"><div class="fd-num">3</div><div><div class="fd-title">Output Representations</div><div class="fd-subtitle">Context-enriched vectors</div></div></div><div class="fd-desc">Each token now encodes <strong>deep contextual information</strong> from the entire sequence.</div><div class="fd-output-vecs"><div class="fov-row"><span class="fov-token">Explain</span><span class="fov-vec">[0.48, -0.21, ...]</span></div><div class="fov-row"><span class="fov-token">photo</span><span class="fov-vec">[0.22, 0.85, ...]</span></div><div class="fov-row"><span class="fov-token">...</span><span class="fov-vec" style="opacity:.3">[context-aware]</span></div></div></div>
+  </div>
+  <div class="fd-step fd-4 rv" data-rv="7">
+    <div class="fd-rail"><div class="fd-rail-node"><i class="fas fa-arrow-right"></i></div></div>
+    <div class="fd-body"><div class="fd-header"><div class="fd-num">4</div><div><div class="fd-title">Passed to Next Stage</div><div class="fd-subtitle">Downstream components</div></div></div><div class="fd-desc">Representations flow to <strong>subsequent components</strong>.</div><div class="fd-next-box"><div class="fd-next-icon"><i class="fas fa-arrow-circle-right"></i></div><div class="fd-next-text">To <strong>attention mechanisms</strong>, <strong>prediction heads</strong>, or <strong>task-specific layers</strong></div></div></div>
+  </div>
+</div>
+
+<!-- RIGHT: Detail Cards -->
+<div class="flow-detail">
+<div class="detail-card dc-selfattn rv rv-right" data-rv="8"><div class="dc-header"><div class="dc-icon dci-selfattn"><i class="fas fa-eye"></i></div><div class="dc-title">Multi-Head Self-Attention</div></div><div class="dc-desc">Each token <strong>attends to every other token</strong>, computing weights that determine influence.</div><div class="dc-visual"><div style="display:flex;justify-content:space-between;margin-bottom:6px"><div class="sa-label">Q</div><div class="sa-label">K</div><div class="sa-label">V</div><div class="sa-label">Output</div></div><div class="sa-matrix" id="saMatrix"></div><div style="font-size:10px;color:var(--muted);margin-top:8px;line-height:1.4;opacity:.6">Each cell = attention weight. <strong>Multiple heads</strong> focus on different relationship types.</div></div></div>
+<div class="detail-card dc-addnorm rv rv-right" data-rv="9"><div class="dc-header"><div class="dc-icon dci-addnorm"><i class="fas fa-plus-circle"></i></div><div class="dc-title">Add & Layer Normalization</div></div><div class="dc-desc"><strong>Residual connections</strong> add original input back; <strong>layer norm</strong> stabilizes activations.</div><div class="dc-visual"><div class="an-flow"><div class="an-box an-input">Layer Output</div><div class="an-plus">+</div><div class="an-box an-residual">Residual</div><div class="an-eq">=</div><div class="an-box an-output">Normalized</div></div><div class="an-note"><strong>Residual</strong> lets gradients flow. <strong>Norm</strong> keeps range stable.</div></div></div>
+<div class="detail-card dc-ffn rv rv-right" data-rv="10"><div class="dc-header"><div class="dc-icon dci-ffn"><i class="fas fa-network-wired"></i></div><div class="dc-title">Feed Forward Network</div></div><div class="dc-desc">Position-wise network: <strong>expand → activate → compress</strong>.</div><div class="dc-visual"><div class="ffn-layers"><div class="ffn-layer fl-input"><span>d_model (768)</span><span class="fl-dim">input</span></div><div class="ffn-layer fl-expand"><span>Expand 4x (3072)</span><span class="fl-dim">4x wider</span></div><div class="ffn-layer fl-activate"><span>GELU Activation</span><span class="fl-dim">non-linear</span></div><div class="ffn-layer fl-output"><span>Project back (768)</span><span class="fl-dim">output</span></div></div></div></div>
+</div>
+
+</div>
+</div>
+</section>
+
+<!-- ═══ FRAME 3 ═══ -->
+<section class="frame" data-step="2" data-label="INSIDE ONE TRANSFORMER LAYER">
+<div class="frame-inner">
+<div class="sec-title"><div class="step-badge rv" data-rv="0"><i class="fas fa-microscope"></i> DEEP DIVE</div><h2 class="rv" data-rv="1">Inside One <span class="grad">Transformer Layer</span></h2><p class="rv" data-rv="2">A single Transformer layer has two main sub-layers, each with residual connections and normalization.</p></div>
+<div class="layer-layout rv rv-scale" data-rv="3">
+<div class="layer-diagram">
+<div class="ld-title"><i class="fas fa-layer-group"></i> One Transformer Encoder Layer</div>
+<div class="ld-stages">
+<div class="ld-stage ls-attn rv" data-rv="4"><div class="ls-header"><div class="ls-icon lsi-attn"><i class="fas fa-eye"></i></div><div><div class="ls-title">Multi-Head Self-Attention</div><div class="ls-subtitle">Looks at all tokens</div></div></div><div class="ls-desc">Looks at <strong>all tokens at once</strong> and decides how much each token should attend to every other token.</div><div class="attn-canvas-wrap"><canvas id="attnCanvas"></canvas></div></div>
+<div class="ld-stage ls-ffn rv" data-rv="5"><div class="ls-header"><div class="ls-icon lsi-ffn"><i class="fas fa-network-wired"></i></div><div><div class="ls-title">Feed Forward Network</div><div class="ls-subtitle">Applied per token</div></div></div><div class="ls-desc">Applied to <strong>each token independently</strong> to add depth and non-linearity.</div><div class="ffn-token-rows"><div class="ffn-tok-row"><span class="ft-token">Explain</span><span class="ft-arrow"><i class="fas fa-arrow-right"></i></span><span class="ft-ffn">FFN</span><span class="ft-arrow"><i class="fas fa-arrow-right"></i></span><span class="ft-out">[0.48, ...]</span></div><div class="ffn-tok-row"><span class="ft-token">photo</span><span class="ft-arrow"><i class="fas fa-arrow-right"></i></span><span class="ft-ffn">FFN</span><span class="ft-arrow"><i class="fas fa-arrow-right"></i></span><span class="ft-out">[0.22, ...]</span></div><div class="ffn-tok-row"><span class="ft-token">##syn</span><span class="ft-arrow"><i class="fas fa-arrow-right"></i></span><span class="ft-ffn">FFN</span><span class="ft-arrow"><i class="fas fa-arrow-right"></i></span><span class="ft-out">[-0.31, ...]</span></div><div class="ffn-tok-row"><span class="ft-token">##thesis</span><span class="ft-arrow"><i class="fas fa-arrow-right"></i></span><span class="ft-ffn">FFN</span><span class="ft-arrow"><i class="fas fa-arrow-right"></i></span><span class="ft-out">[0.37, ...]</span></div><div class="ffn-tok-row"><span class="ft-token">in</span><span class="ft-arrow"><i class="fas fa-arrow-right"></i></span><span class="ft-ffn">FFN</span><span class="ft-arrow"><i class="fas fa-arrow-right"></i></span><span class="ft-out">[0.08, ...]</span></div><div class="ffn-tok-row"><span class="ft-token">simple</span><span class="ft-arrow"><i class="fas fa-arrow-right"></i></span><span class="ft-ffn">FFN</span><span class="ft-arrow"><i class="fas fa-arrow-right"></i></span><span class="ft-out">[0.33, ...]</span></div><div class="ffn-tok-row"><span class="ft-token">terms</span><span class="ft-arrow"><i class="fas fa-arrow-right"></i></span><span class="ft-ffn">FFN</span><span class="ft-arrow"><i class="fas fa-arrow-right"></i></span><span class="ft-out">[0.29, ...]</span></div><div class="ffn-tok-row"><span class="ft-token">.</span><span class="ft-arrow"><i class="fas fa-arrow-right"></i></span><span class="ft-ffn">FFN</span><span class="ft-arrow"><i class="fas fa-arrow-right"></i></span><span class="ft-out">[0.02, ...]</span></div></div></div>
+</div>
+<div class="add-norm-strip rv" data-rv="6"><div class="an-strip-title"><div class="ans-icon"><i class="fas fa-plus-circle"></i></div><div><div class="ans-title">Add & Norm</div><div class="ans-subtitle">Residual Connection + Layer Normalization</div></div></div><div class="an-strip-flow"><div class="asf-box asf-orig">Original Input</div><div class="asf-plus">+</div><div class="asf-box asf-resid">Sub-Layer Output</div><div class="asf-eq">=</div><div class="asf-box asf-norm">LayerNorm Result</div></div><div class="an-strip-note">Applied <strong>after both sub-layers</strong>. <strong>Residual connections</strong> allow gradients to flow through deep networks. <strong>Layer normalization</strong> stabilizes training.</div></div>
+</div>
+<div class="layer-cards">
+<div class="lc lc-1 rv" data-rv="7"><div class="lc-icon lci-1"><i class="fas fa-eye"></i></div><h4>Self-Attention</h4><p>Each token <strong>queries all other tokens</strong> and computes attention weights.</p></div>
+<div class="lc lc-2 rv" data-rv="8"><div class="lc-icon lci-2"><i class="fas fa-network-wired"></i></div><h4>Feed Forward</h4><p>Applied <strong>position-wise</strong>. Adds <strong>non-linear transformations</strong>.</p></div>
+<div class="lc lc-3 rv" data-rv="9"><div class="lc-icon lci-3"><i class="fas fa-plus-circle"></i></div><h4>Add & Norm</h4><p><strong>Residual connections</strong> preserve information. <strong>Layer normalization</strong> stabilizes.</p></div>
+</div>
+</div>
+</div>
+</section>
+
+<!-- ═══ FRAME 4 ═══ -->
+<section class="frame" data-step="3" data-label="STACKING LAYERS = DEEP UNDERSTANDING">
+<div class="frame-inner">
+<div class="sec-title"><div class="step-badge rv" data-rv="0"><i class="fas fa-layer-group"></i> DEPTH MATTERS</div><h2 class="rv" data-rv="1">Stacking Layers = <span class="grad">Deep Understanding</span></h2><p class="rv" data-rv="2">Early layers capture simple patterns; deeper layers build complex, abstract understanding.</p></div>
+<div class="stack-layout">
+<div class="stack-visual rv rv-scale" data-rv="3"><div class="sv-depth-bar"><div class="sv-depth-label">Earlier</div><div class="sv-depth-track"></div><div class="sv-depth-label">Deeper</div></div><div class="sv-layers">
+<div class="sv-layer sv-l1 rv" data-rv="4"><div class="svl-header"><div class="svl-num">1</div><div><div class="svl-title">Layer 1</div><div class="svl-subtitle">Surface Level</div></div></div><div class="svl-desc">Captures the most <strong>basic patterns</strong> — the raw building blocks.</div><div class="svl-tags"><span class="svl-tag">Words</span><span class="svl-tag">Punctuation</span><span class="svl-tag">Grammar</span><span class="svl-tag">Local patterns</span></div></div>
+<div class="sv-conn"><div class="sv-conn-line"></div></div>
+<div class="sv-layer sv-l2 rv" data-rv="5"><div class="svl-header"><div class="svl-num">2</div><div><div class="svl-title">Layer 2</div><div class="svl-subtitle">Syntactic Level</div></div></div><div class="svl-desc">Begins connecting words into <strong>meaningful groups</strong> and spotting structure.</div><div class="svl-tags"><span class="svl-tag">Phrases</span><span class="svl-tag">Structure</span><span class="svl-tag">Dependencies</span><span class="svl-tag">Word relations</span></div></div>
+<div class="sv-conn"><div class="sv-conn-line"></div></div>
+<div class="sv-layer sv-l3 rv" data-rv="6"><div class="svl-header"><div class="svl-num">3</div><div><div class="svl-title">Layer 3</div><div class="svl-subtitle">Semantic Level</div></div></div><div class="svl-desc">Understands <strong>meaning and relationships</strong> across the text.</div><div class="svl-tags"><span class="svl-tag">Meaning</span><span class="svl-tag">Relationships</span><span class="svl-tag">Intent signals</span><span class="svl-tag">Cross-references</span></div></div>
+<div class="sv-conn-dots"><div class="sv-conn-dot"></div><div class="sv-conn-dot"></div><div class="sv-conn-dot"></div></div>
+<div class="sv-layer sv-ln rv" data-rv="7"><div class="svl-header"><div class="svl-num">N</div><div><div class="svl-title">Layer N</div><div class="svl-subtitle">Abstract Level</div></div></div><div class="svl-desc">Captures the most <strong>complex, abstract patterns</strong> — the big picture.</div><div class="svl-tags"><span class="svl-tag">Complex ideas</span><span class="svl-tag">Reasoning</span><span class="svl-tag">Intent</span><span class="svl-tag">Global context</span></div></div>
+</div></div>
+<div class="stack-detail">
+<div class="sd-card sd-1 rv rv-right" data-rv="8"><div class="sd-header"><div class="sd-icon sdi-1"><i class="fas fa-filter"></i></div><div class="sd-title">Progressive Refinement</div></div><div class="sd-desc">Each layer <strong>refines it further</strong>, adding more abstract understanding.</div><div class="sd-visual"><div class="progression-row"><div class="prog-box prog-surface">Surface</div><div class="prog-arrow"><i class="fas fa-arrow-right"></i></div><div class="prog-box prog-syntactic">Syntactic</div><div class="prog-arrow"><i class="fas fa-arrow-right"></i></div><div class="prog-box prog-semantic">Semantic</div><div class="prog-arrow"><i class="fas fa-arrow-right"></i></div><div class="prog-box prog-abstract">Abstract</div></div></div></div>
+<div class="sd-card sd-2 rv rv-right" data-rv="9"><div class="sd-header"><div class="sd-icon sdi-2"><i class="fas fa-chart-bar"></i></div><div class="sd-title">Real-World Model Depths</div></div><div class="sd-desc">More layers = <strong>richer representations</strong>.</div><div class="sd-visual"><div class="model-sizes"><div class="ms-row"><span class="ms-label" style="color:var(--accent)">GPT-2</span><div class="ms-bar-track"><div class="ms-bar ms-bar-1"></div></div><span class="ms-count">12-48</span></div><div class="ms-row"><span class="ms-label" style="color:var(--accent2)">GPT-3</span><div class="ms-bar-track"><div class="ms-bar ms-bar-2"></div></div><span class="ms-count">96</span></div><div class="ms-row"><span class="ms-label" style="color:var(--amber)">GPT-4</span><div class="ms-bar-track"><div class="ms-bar ms-bar-3"></div></div><span class="ms-count">120+</span></div></div></div></div>
+<div class="sd-card sd-3 rv rv-right" data-rv="10"><div class="sd-header"><div class="sd-icon sdi-3"><i class="fas fa-lightbulb"></i></div><div class="sd-title">Why Depth Matters</div></div><div class="sd-desc">Depth enables <strong>hierarchical feature learning</strong>: simple features compose into complex ones.</div></div>
+</div>
+</div>
+</div>
+</section>
+
+<!-- ═══ FRAME 5 ═══ -->
+<section class="frame" data-step="4" data-label="EXAMPLE: WHAT HAPPENS TO OUR INPUT">
+<div class="frame-inner">
+<div class="sec-title"><div class="step-badge rv" data-rv="0"><i class="fas fa-shoe-prints"></i> WALKTHROUGH</div><h2 class="rv" data-rv="1">Example: What Happens to <span class="grad">Our Input</span></h2><p class="rv" data-rv="2">Follow the input through the Transformer to see how representations evolve.</p></div>
+<div class="ex-layout">
+<div class="ex-steps">
+<div class="ex-step es-1 rv" data-rv="3"><div class="exs-header"><div class="exs-icon esi-1"><i class="fas fa-vector-square"></i></div><div><div class="exs-title">Embeddings (from Step 3)</div><div class="exs-subtitle">Vector Representations</div></div></div><div class="exs-desc">Each token is a dense vector. Captures <strong>basic meaning</strong> but lacks sentence context.</div></div>
+<div class="ex-step es-2 rv" data-rv="4"><div class="exs-header"><div class="exs-icon esi-2"><i class="fas fa-project-diagram"></i></div><div><div class="exs-title">Pass through Transformer Layers</div><div class="exs-subtitle">Self-Attention & Feed-Forward</div></div></div><div class="exs-desc">Tokens exchange information using <strong>self-attention</strong>. They "look" at surrounding words.</div></div>
+<div class="ex-step es-3 rv" data-rv="5"><div class="exs-header"><div class="exs-icon esi-3"><i class="fas fa-brain"></i></div><div><div class="exs-title">Contextual Representations</div><div class="exs-subtitle">Context-Aware Vectors</div></div></div><div class="exs-desc">Each token's vector now includes info from others. "synthesis" knows it's related to "photo".</div></div>
+<div class="ex-step es-4 rv" data-rv="6"><div class="exs-header"><div class="exs-icon esi-4"><i class="fas fa-arrow-circle-right"></i></div><div><div class="exs-title">Ready for Next Step</div><div class="exs-subtitle">Output Generation</div></div></div><div class="exs-desc">Refined representations are ready to <strong>predict the next token</strong>.</div></div>
+</div>
+<div class="ex-visual-wrap rv rv-right" data-rv="7"><div class="ex-visual"><div class="exv-title"><i class="fas fa-stream"></i> Input Processing Flow</div>
+<div class="exv-stage"><div class="exv-stage-label exv-label-emb">1. Embeddings</div><div class="exv-tokens"><div class="exv-token exv-t-emb">Explain</div><div class="exv-token exv-t-emb">photo</div><div class="exv-token exv-t-emb">##syn</div><div class="exv-token exv-t-emb">##thesis</div><div class="exv-token exv-t-emb">in</div><div class="exv-token exv-t-emb">simple</div><div class="exv-token exv-t-emb">terms</div><div class="exv-token exv-t-emb">.</div></div></div>
+<div class="exv-connector"><div class="exv-conn-line"></div></div>
+<div class="exv-stage"><div class="exv-stage-label exv-label-attn">2. Self-Attention Network</div><div class="exv-attention"><svg width="100%" height="80" viewBox="0 0 300 80" fill="none"><path d="M40 40 L80 20 L120 40 L160 60 L200 40 L240 20 L280 40" stroke="rgba(188,19,254,0.4)" stroke-width="1.5" stroke-dasharray="5 5"><animate attributeName="stroke-dashoffset" from="0" to="-10" dur="1s" repeatCount="indefinite"/></path><path d="M40 40 L120 60 L200 20 L280 40" stroke="rgba(0,229,255,0.3)" stroke-width="1" stroke-dasharray="4 4"><animate attributeName="stroke-dashoffset" from="0" to="-8" dur="1.5s" repeatCount="indefinite"/></path><circle cx="40" cy="40" r="5" fill="#00e5ff"/><circle cx="80" cy="20" r="5" fill="#00e5ff"/><circle cx="120" cy="40" r="5" fill="#00e5ff"/><circle cx="160" cy="60" r="5" fill="#00e5ff"/><circle cx="200" cy="40" r="5" fill="#00e5ff"/><circle cx="240" cy="20" r="5" fill="#00e5ff"/><circle cx="280" cy="40" r="5" fill="#00e5ff"/></svg></div></div>
+<div class="exv-connector"><div class="exv-conn-line"></div></div>
+<div class="exv-stage"><div class="exv-stage-label exv-label-ctx">3. Contextual Representations</div><div class="exv-tokens"><div class="exv-token exv-t-ctx">Explain</div><div class="exv-token exv-t-ctx">photo</div><div class="exv-token exv-t-ctx">##syn</div><div class="exv-token exv-t-ctx">##thesis</div><div class="exv-token exv-t-ctx">in</div><div class="exv-token exv-t-ctx">simple</div><div class="exv-token exv-t-ctx">terms</div><div class="exv-token exv-t-ctx">.</div></div></div>
+<div class="exv-connector"><div class="exv-conn-line"></div></div>
+<div class="exv-stage"><div class="exv-stage-label exv-label-out">4. Next Step</div><div class="exv-prediction"><div class="exv-pred-icon"><i class="fas fa-brain"></i></div><div class="exv-pred-text">Context-enriched vectors ready to <strong>predict the next token</strong>.</div></div></div>
+</div></div>
+</div>
+</div>
+</section>
+
+<!-- ═══ FRAME 6 ═══ -->
+<section class="frame" data-step="5" data-label="REAL WORLD ANALOGY">
+<div class="frame-inner">
+<div class="sec-title"><div class="step-badge rv" data-rv="0"><i class="fas fa-book-open"></i> ANALOGY</div><h2 class="rv" data-rv="1">Real World <span class="grad">Analogy</span></h2><p class="rv" data-rv="2">Think of the Transformer like a team of expert readers in a library.</p></div>
+<div class="analogy-layout rv rv-scale" data-rv="3">
+<div class="analogy-flow">
+<div class="af-card af-books rv" data-rv="4"><div class="af-icon-wrap afiw-books"><i class="fas fa-book"></i></div><div class="af-label">Input</div><div class="af-title">Books</div><div class="af-desc">Each book is a <strong>token</strong> that contains information — just like each word carries meaning on its own.</div><div class="af-book-stack"><div class="af-book af-b1"></div><div class="af-book af-b2"></div><div class="af-book af-b3"></div><div class="af-book af-b4"></div></div></div>
+<div class="af-arrow rv" data-rv="5"><div class="af-arrow-inner"><div class="af-arrow-line"></div><div class="af-arrow-head"><i class="fas fa-chevron-right"></i></div></div></div>
+<div class="af-card af-discuss rv" data-rv="6"><div class="af-icon-wrap afiw-discuss"><i class="fas fa-comments"></i></div><div class="af-label">Attention</div><div class="af-title">Team Discussion</div><div class="af-desc">Experts read all books and <strong>discuss how each relates to others</strong> — building connections and context.</div><div class="af-experts"><div class="af-expert afe-1"><i class="fas fa-user"></i><div class="af-speech"><i class="fas fa-comment"></i></div></div><div class="af-expert afe-2"><i class="fas fa-user"></i><div class="af-speech"><i class="fas fa-comment"></i></div></div><div class="af-expert afe-3"><i class="fas fa-user"></i><div class="af-speech"><i class="fas fa-comment"></i></div></div></div></div>
+<div class="af-arrow rv" data-rv="7"><div class="af-arrow-inner"><div class="af-arrow-line"></div><div class="af-arrow-head"><i class="fas fa-chevron-right"></i></div></div></div>
+<div class="af-card af-understand rv" data-rv="8"><div class="af-icon-wrap afiw-understand"><i class="fas fa-lightbulb"></i></div><div class="af-label">Output</div><div class="af-title">Better Understanding</div><div class="af-desc">After deep discussions <strong>(many layers)</strong>, they understand the topic deeply and can reason about it.</div><div class="af-lightbulb-wrap"><div class="af-lightbulb"><i class="fas fa-lightbulb"></i></div></div></div>
+</div>
+<div class="analogy-note rv" data-rv="9"><div class="an-note-icon"><i class="fas fa-info-circle"></i></div><div class="an-note-text">Just as experts discuss books to build deeper understanding, the Transformer's layers allow tokens to exchange information through <strong>self-attention</strong>, progressively building richer and more contextual representations with each layer.</div></div>
+</div>
+</div>
+</section>
+
+<!-- ═══ FRAME 7 ═══ -->
+<section class="frame" data-step="6" data-label="KEY TAKEAWAY">
+<div class="frame-inner">
+<div class="sec-title"><div class="step-badge rv" data-rv="0"><i class="fas fa-flag-checkered"></i> WRAP UP</div><h2 class="rv" data-rv="1">Step 4 <span class="grad">Complete</span></h2><p class="rv" data-rv="2">You now understand how the Transformer model processes embeddings through stacked layers.</p></div>
+<div class="final-layout">
+<div class="takeaway-card rv rv-scale" data-rv="3"><div class="tk-header"><div class="tk-icon"><i class="fas fa-key"></i></div><div><div class="tk-title">Key Takeaway</div><div class="tk-subtitle">What to remember about Transformers</div></div></div><ul class="tk-list"><li class="rv" data-rv="4"><div class="tk-num tkn-1">1</div><span><strong>Processes all tokens in parallel</strong> — unlike RNNs that process one at a time, enabling efficient computation.</span></li><li class="rv" data-rv="5"><div class="tk-num tkn-2">2</div><span><strong>Stacks multiple layers</strong> to build increasingly abstract and deep understanding of text.</span></li><li class="rv" data-rv="6"><div class="tk-num tkn-3">3</div><span>The <strong>core engine of LLMs</strong> that enables understanding of context and relationships between words.</span></li><li class="rv" data-rv="7"><div class="tk-num tkn-4">4</div><span>Output representations are used to <strong>predict the next token</strong> in the sequence.</span></li></ul></div>
+<div class="nextup-card rv rv-right" data-rv="8"><div class="nu-header"><div class="nu-icon"><i class="fas fa-rocket"></i></div><div><div class="nu-title">Next Up</div><div class="nu-subtitle">Coming in Step 5</div></div></div><div class="nu-step-badge"><i class="fas fa-arrow-right"></i> STEP 05</div><div class="nu-desc">In the next step, we'll dive deep into the <strong>Attention Mechanism</strong> — the heart of the Transformer.</div><div class="nu-preview"><div class="nu-preview-title"><i class="fas fa-eye"></i> What you'll learn</div><div class="nu-topics"><div class="nu-topic"><div class="nu-topic-icon"><i class="fas fa-question"></i></div><span>What is <strong>Self-Attention</strong>?</span></div><div class="nu-topic"><div class="nu-topic-icon"><i class="fas fa-calculator"></i></div><span>How <strong>Q, K, V</strong> vectors work</span></div><div class="nu-topic"><div class="nu-topic-icon"><i class="fas fa-layer-group"></i></div><span>Why <strong>Multi-Head</strong> attention matters</span></div><div class="nu-topic"><div class="nu-topic-icon"><i class="fas fa-chart-line"></i></div><span>How attention weights are <strong>computed</strong></span></div></div></div></div>
+</div>
+</div>
+</section>
+
+</main>
+
+<div class="nav-bar nav-show" id="navBar">
+<button class="nav-btn" id="navPrev" disabled aria-label="Previous"><i class="fas fa-chevron-left"></i></button>
+<button class="nav-btn" id="navNext" aria-label="Next"><i class="fas fa-chevron-right"></i></button>
+<div style="width:6px"></div>
+<div class="nav-dots-wrap" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center">
+<button class="nav-dot active" data-goto="0"></button>
+<button class="nav-dot" data-goto="1"></button>
+<button class="nav-dot" data-goto="2"></button>
+<button class="nav-dot" data-goto="3"></button>
+<button class="nav-dot" data-goto="4"></button>
+<button class="nav-dot" data-goto="5"></button>
+<button class="nav-dot" data-goto="6"></button>
+</div>
+</div>
+<div class="step-counter nav-show" id="stepCounter"><span class="current" id="counterCurrent">01</span> / <span id="counterTotal">07</span></div>
+</div>
+
+<script>
+(function(){var c=document.getElementById('bgCanvas'),ctx=c.getContext('2d');var w,h,pts=[];function resize(){w=c.width=innerWidth;h=c.height=innerHeight}resize();addEventListener('resize',resize);for(var i=0;i<50;i++)pts.push({x:Math.random()*2e3,y:Math.random()*2e3,r:Math.random()*1.2+.3,vx:(Math.random()-.5)*.12,vy:(Math.random()-.5)*.12,a:Math.random()*.06+.01,clr:Math.random()>.5?'0,229,255':'188,19,254'});function draw(){ctx.clearRect(0,0,w,h);for(var i=0;i<pts.length;i++){var p=pts[i];p.x+=p.vx;p.y+=p.vy;if(p.x<0)p.x=w;if(p.x>w)p.x=0;if(p.y<0)p.y=h;if(p.y>h)p.y=0;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle='rgba('+p.clr+','+p.a+')';ctx.fill()}requestAnimationFrame(draw)}draw()})();
+
+(function(){var tokens=['Expl','photo','##syn','##the','in','simp','terms','.'];var weights=[[.8,.3,.2,.1,.05,.02,.01,.01],[.2,.7,.6,.4,.05,.02,.01,.01],[.1,.5,.7,.5,.03,.02,.01,.01],[.1,.4,.5,.7,.02,.01,.01,.01],[.05,.1,.05,.02,.6,.3,.2,.01],[.02,.05,.02,.01,.2,.7,.4,.01],[.01,.02,.01,.01,.1,.3,.7,.02],[.01,.01,.01,.01,.01,.02,.02,.8]];var cont=document.getElementById('saMatrix');if(!cont)return;for(var i=0;i<tokens.length;i++){var row=document.createElement('div');row.style.display='flex';row.style.gap='2px';row.style.marginBottom='2px';for(var j=0;j<tokens.length;j++){var cell=document.createElement('div');cell.className='sa-cell';var v=weights[i][j];var alpha=Math.max(.05,v);if(i===j){cell.style.background='rgba(0,229,255,'+alpha+')';cell.style.color='#fff'}else if(v>.4){cell.style.background='rgba(0,229,255,'+(alpha*.7)+')';cell.style.color='rgba(255,255,255,0.8)'}else if(v>.2){cell.style.background='rgba(0,229,255,'+(alpha*.4)+')';cell.style.color='rgba(255,255,255,0.5)'}else{cell.style.background='rgba(0,229,255,'+(alpha*.15)+')';cell.style.color='rgba(255,255,255,0.2)'}cell.textContent=v.toFixed(1);row.appendChild(cell)}cont.appendChild(row)}})();
+
+(function(){var steps=document.querySelectorAll('.fd-step');var current=0;function cycleStep(){steps.forEach(function(s,i){s.classList.toggle('fd-active',i===current)});current=(current+1)%steps.length}setInterval(cycleStep,2800)})();
+
+var attnCanvasReady=false;
+function drawAttnCanvas(){
+  var canvas=document.getElementById('attnCanvas');if(!canvas)return;
+  var wrap=canvas.parentElement;var rect=wrap.getBoundingClientRect();
+  canvas.width=rect.width;canvas.height=rect.height;
+  var ctx=canvas.getContext('2d');var W=canvas.width,H=canvas.height;
+  var tokens=['Explain','photo','##syn','##thesis','in','simple','terms','.'];
+  var n=tokens.length,padX=40,spacing=(W-padX*2)/(n-1),yPos=H/2;
+  var positions=[];for(var i=0;i<n;i++)positions.push({x:padX+i*spacing,y:yPos});
+  var attnWeights=[[1,.3,.2,.15,.05,.02,.01,.01],[.2,1,.7,.5,.05,.03,.01,.01],[.15,.6,1,.6,.03,.02,.01,.01],[.1,.45,.55,1,.02,.01,.01,.01],[.05,.1,.05,.02,1,.35,.2,.01],[.02,.05,.02,.01,.25,1,.5,.01],[.01,.02,.01,.01,.1,.4,1,.02],[.01,.01,.01,.01,.01,.02,.02,1]];
+  for(var i=0;i<n;i++){for(var j=0;j<n;j++){if(i===j)continue;var w=attnWeights[i][j];if(w<.05)continue;var alpha=Math.min(.6,w*.7),lineWidth=Math.max(.5,w*3.5);ctx.beginPath();ctx.moveTo(positions[i].x,positions[i].y);var midX=(positions[i].x+positions[j].x)/2;ctx.quadraticCurveTo(midX,positions[i].y-30-Math.abs(i-j)*15,positions[j].x,positions[j].y);ctx.strokeStyle='rgba(0,229,255,'+alpha+')';ctx.lineWidth=lineWidth;ctx.stroke()}}
+  for(var i=0;i<n;i++){var grad=ctx.createRadialGradient(positions[i].x,positions[i].y,0,positions[i].x,positions[i].y,16);grad.addColorStop(0,'rgba(0,229,255,0.3)');grad.addColorStop(1,'rgba(0,229,255,0)');ctx.fillStyle=grad;ctx.beginPath();ctx.arc(positions[i].x,positions[i].y,16,0,Math.PI*2);ctx.fill();ctx.fillStyle='#00e5ff';ctx.beginPath();ctx.arc(positions[i].x,positions[i].y,6,0,Math.PI*2);ctx.fill();ctx.fillStyle='#8899bb';ctx.font='600 10px "JetBrains Mono"';ctx.textAlign='center';ctx.fillText(tokens[i],positions[i].x,positions[i].y+24)}
+}
+
+var frame3Observer=new MutationObserver(function(mutations){mutations.forEach(function(m){if(m.type==='attributes'&&m.attributeName==='class'){var frame=document.querySelectorAll('.frame')[2];if(frame&&frame.classList.contains('active')&&!attnCanvasReady){attnCanvasReady=true;setTimeout(drawAttnCanvas,200)}}})});
+document.querySelectorAll('.frame').forEach(function(f){frame3Observer.observe(f,{attributes:true})});
+addEventListener('resize',function(){if(attnCanvasReady)drawAttnCanvas()});
+
+var navBar=document.getElementById('navBar'),stepCounter=document.getElementById('stepCounter'),stageEl=document.getElementById('stage');
+var counterCurrent=document.getElementById('counterCurrent'),counterTotal=document.getElementById('counterTotal');
+var topbarStep=document.getElementById('topbarStep');
+var frames=document.querySelectorAll('.frame'),dots=document.querySelectorAll('.nav-dot');
+var prevBtn=document.getElementById('navPrev'),nextBtn=document.getElementById('navNext');
+var curStep=0,totalSteps=frames.length,transitioning=false;
+counterTotal.textContent=String(totalSteps).padStart(2,'0');
+
+var navHideTO;
+function showNav(){clearTimeout(navHideTO);navBar.classList.add('nav-show');stepCounter.classList.add('nav-show')}
+function schedHide(){navHideTO=setTimeout(function(){navBar.classList.remove('nav-show');stepCounter.classList.remove('nav-show')},700)}
+stageEl.addEventListener('mousemove',function(e){if(innerHeight-e.clientY<90)showNav();else schedHide()});
+navBar.addEventListener('mouseenter',showNav);navBar.addEventListener('mouseleave',schedHide);
+stepCounter.addEventListener('mouseenter',showNav);stepCounter.addEventListener('mouseleave',schedHide);
+
+function goToStep(idx,revealAll){
+  if(transitioning||idx===curStep||idx<0||idx>=totalSteps)return;transitioning=true;
+  var oldF=frames[curStep],newF=frames[idx],fwd=idx>curStep;
+  oldF.querySelectorAll('.rv.revealed').forEach(function(el){el.classList.remove('revealed')});oldF.classList.remove('active');
+  newF.style.transition='none';newF.style.opacity='0';newF.style.transform=fwd?'translateX(80px)':'translateX(-80px)';
+  void newF.offsetHeight;newF.style.transition='';newF.style.opacity='';newF.style.transform='';newF.classList.add('active');
+  if(revealAll||!fwd){setTimeout(function(){newF.querySelectorAll('.rv').forEach(function(el){el.classList.add('revealed')});transitioning=false},300)}
+  else{setTimeout(function(){revealNext();transitioning=false},300)}
+  curStep=idx;updateNav();
+  if(idx===2&&!attnCanvasReady){attnCanvasReady=true;setTimeout(drawAttnCanvas,400)}
+}
+
+function revealNext(){
+  var frame=frames[curStep];
+  var rvEls=Array.from(frame.querySelectorAll('.rv:not(.revealed)'));
+  rvEls.sort(function(a,b){return parseInt(a.dataset.rv||0)-parseInt(b.dataset.rv||0)});
+  if(rvEls.length>0){rvEls[0].classList.add('revealed');return true}
+  return false;
+}
+
+function updateNav(){
+  dots.forEach(function(d,i){d.classList.toggle('active',i===curStep)});
+  prevBtn.disabled=curStep===0;
+  nextBtn.disabled=curStep===totalSteps-1&&frames[curStep].querySelectorAll('.rv:not(.revealed)').length===0;
+  topbarStep.textContent=frames[curStep].dataset.label||'';
+  counterCurrent.textContent=String(curStep+1).padStart(2,'0');
+}
+
+nextBtn.addEventListener('click',function(){if(!revealNext())goToStep(curStep+1);updateNav()});
+prevBtn.addEventListener('click',function(){goToStep(curStep-1)});
+dots.forEach(function(d){d.addEventListener('click',function(){goToStep(parseInt(d.dataset.goto),parseInt(d.dataset.goto)<curStep)})});
+addEventListener('keydown',function(e){
+  if(e.key==='ArrowRight'||e.key==='ArrowDown'){if(!revealNext())goToStep(curStep+1);updateNav()}
+  if(e.key==='ArrowLeft'||e.key==='ArrowUp')goToStep(curStep-1);
+});
+
+window.addEventListener('load',function(){
+  var frame0rv=Array.from(frames[0].querySelectorAll('.rv'));
+  frame0rv.sort(function(a,b){return parseInt(a.dataset.rv||0)-parseInt(b.dataset.rv||0)});
+  frame0rv.forEach(function(el,i){setTimeout(function(){el.classList.add('revealed')},250+i*160)});
+});
+</script>
+</body>
+</html>

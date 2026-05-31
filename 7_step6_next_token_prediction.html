@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Step 6: Next Token Prediction - How LLM Works</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+<style>
+:root{
+  --bg:#070b14;--card:#0f1629;--card2:#172040;--border:#253256;
+  --fg:#e8edf8;--muted:#8899bb;
+  --accent:#00e5ff;--accent-dim:rgba(0,229,255,.1);--accent-border:rgba(0,229,255,.25);
+  --accent2:#bc13fe;--accent2-dim:rgba(188,19,254,.1);--accent2-border:rgba(188,19,254,.25);
+  --green:#00ff9d;--green-dim:rgba(0,255,157,.08);--green-border:rgba(0,255,157,.2);
+  --orange:#ff8a00;--orange-dim:rgba(255,138,0,.08);--orange-border:rgba(255,138,0,.2);
+  --pink:#f472b6;--pink-dim:rgba(244,114,182,.08);--pink-border:rgba(244,114,182,.2);
+  --amber:#fbbf24;--amber-dim:rgba(251,191,36,.08);--amber-border:rgba(251,191,36,.2);
+  --red:#ff4d6a;--red-dim:rgba(255,77,106,.08);--red-border:rgba(255,77,106,.2);
+  --step-future:#3a4a6b;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--fg);font-family:'Space Grotesk',sans-serif}
+.bg-canvas{position:fixed;inset:0;z-index:0;pointer-events:none}
+.app{position:relative;z-index:1;height:100vh;display:flex;flex-direction:column}
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:14px 32px;border-bottom:1px solid var(--border);background:rgba(7,11,20,.92);backdrop-filter:blur(20px);flex-shrink:0;z-index:5}
+.topbar-left{display:flex;align-items:center;gap:10px;font-weight:700;font-size:13px;letter-spacing:1.5px;text-transform:uppercase}
+.topbar-left i{color:var(--accent);font-size:15px}
+.topbar-right{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);letter-spacing:1px;transition:color .3s}
+.stage{flex:1;position:relative;overflow:hidden}
+.frame{position:absolute;inset:0;display:flex;justify-content:center;align-items:flex-start;pointer-events:none;opacity:0;transform:translateX(60px);transition:opacity .65s cubic-bezier(.22,1,.36,1),transform .65s cubic-bezier(.22,1,.36,1);overflow-y:auto;overflow-x:hidden}
+.frame.active{pointer-events:auto;opacity:1;transform:translateX(0)}
+.frame-inner{width:100%;max-width:1100px;padding:36px 40px 80px;display:flex;flex-direction:column;gap:30px;align-items:center}
+.rv{opacity:0;transform:translateY(24px);filter:blur(4px);transition:opacity .8s cubic-bezier(.22,1,.36,1),transform .8s cubic-bezier(.22,1,.36,1),filter .8s cubic-bezier(.22,1,.36,1)}
+.rv.revealed{opacity:1;transform:translateY(0);filter:blur(0)}
+.rv-scale{transform:scale(.92);filter:blur(4px)}.rv-scale.revealed{transform:scale(1);filter:blur(0)}
+.rv-right{transform:translateX(36px);filter:blur(4px)}.rv-right.revealed{transform:translateX(0);filter:blur(0)}
+.step-badge{display:inline-flex;align-items:center;gap:8px;font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--accent);border:1px solid var(--accent-border);padding:6px 18px;border-radius:100px;background:var(--accent-dim);margin-bottom:22px}
+.step-badge i{font-size:10px}
+.sec-title{text-align:center;margin-bottom:0}
+.sec-title h2{font-size:clamp(28px,4vw,48px);font-weight:800;line-height:1;letter-spacing:-1px;margin-bottom:10px}
+.sec-title h2 .grad{background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.sec-title p{font-size:15px;color:var(--muted);line-height:1.5;max-width:640px;margin:0 auto}
+.hero{width:100%;display:flex;flex-direction:column;align-items:center;text-align:center}
+.hero-title{font-size:clamp(44px,6.5vw,80px);font-weight:800;line-height:.9;margin-bottom:16px;letter-spacing:-2.5px}
+.hero-title .grad{background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.hero-subtitle{font-size:clamp(17px,2.2vw,22px);color:var(--accent);font-weight:600;margin-bottom:22px;line-height:1.3}
+.hero-desc{font-size:15.5px;color:var(--muted);line-height:1.65;max-width:680px}.hero-desc strong{color:var(--fg)}
+.info-card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:26px 22px;position:relative;overflow:hidden;transition:transform .4s,border-color .4s,box-shadow .4s;display:flex;flex-direction:column}
+.info-card:hover{transform:translateY(-4px);box-shadow:0 14px 36px rgba(0,0,0,.3)}
+.info-card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px}
+.ic-header{display:flex;align-items:center;gap:14px;margin-bottom:16px}
+.ic-icon{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
+.ic-title{font-size:18px;font-weight:700;color:var(--fg)}
+.ic-label{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;font-weight:600;margin-top:2px}
+.ic-desc{font-size:13.5px;color:var(--muted);line-height:1.55;margin-bottom:16px}.ic-desc strong{color:var(--fg)}
+.journey-track{display:flex;flex-direction:column;gap:0}
+.jt-step{display:flex;align-items:center;gap:12px;padding:8px 0;position:relative}
+.jt-rail{display:flex;flex-direction:column;align-items:center;width:28px;flex-shrink:0}
+.jt-dot{width:12px;height:12px;border-radius:50%;border:2px solid var(--border);background:var(--card2);z-index:2}
+.jt-line{width:2px;height:20px;background:var(--border)}
+.jt-done .jt-dot{background:var(--green);border-color:var(--green);box-shadow:0 0 8px rgba(0,255,157,.3)}
+.jt-done .jt-line{background:rgba(0,255,157,.25)}
+.jt-current .jt-dot{background:var(--accent);border-color:var(--accent);box-shadow:0 0 14px rgba(0,229,255,.5);width:14px;height:14px;animation:dotPulse 2.5s ease-in-out infinite}
+@keyframes dotPulse{0%,100%{box-shadow:0 0 12px rgba(0,229,255,.4)}50%{box-shadow:0 0 22px rgba(0,229,255,.7)}}
+.jt-content{flex:1;display:flex;justify-content:space-between;align-items:center}
+.jt-title{font-size:12px;font-weight:600;color:var(--muted)}
+.jt-done .jt-title{color:var(--green)}
+.jt-current .jt-title{color:var(--accent);font-weight:700}
+.jt-step-num{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--step-future);opacity:.4;font-weight:600}
+.jt-current .jt-step-num{color:var(--accent);opacity:1}
+.jt-done .jt-step-num{color:var(--green);opacity:.6}
+.jt-current-bg{position:absolute;left:0;right:0;top:0;bottom:0;background:var(--accent-dim);border-radius:8px;opacity:.3;z-index:0}
+.two-col{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
+.col-left,.col-right{display:flex;flex-direction:column;gap:20px}
+.card-def{border-color:rgba(0,229,255,.12)}.card-def:hover{border-color:rgba(0,229,255,.3)}
+.card-def::before{background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.card-def .ic-icon{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.card-def .ic-label{color:var(--accent)}
+.card-why{border-color:rgba(251,191,36,.12)}.card-why:hover{border-color:rgba(251,191,36,.3)}
+.card-why::before{background:linear-gradient(90deg,var(--amber),var(--orange))}
+.card-why .ic-icon{background:var(--amber-dim);color:var(--amber);border:1px solid var(--amber-border)}
+.card-why .ic-label{color:var(--amber)}
+.card-analogy{border-color:rgba(0,255,157,.12)}.card-analogy:hover{border-color:rgba(0,255,157,.3)}
+.card-analogy::before{background:linear-gradient(90deg,var(--green),var(--accent))}
+.card-analogy .ic-icon{background:var(--green-dim);color:var(--green);border:1px solid var(--green-border)}
+.card-analogy .ic-label{color:var(--green)}
+.card-process{border-color:rgba(188,19,254,.12)}.card-process:hover{border-color:rgba(188,19,254,.3)}
+.card-process::before{background:linear-gradient(90deg,var(--accent2),var(--pink))}
+.card-process .ic-icon{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.card-process .ic-label{color:var(--accent2)}
+.why-list{list-style:none;display:flex;flex-direction:column;gap:12px}
+.why-list li{display:flex;gap:12px;align-items:flex-start;font-size:13px;color:var(--muted);line-height:1.45}
+.why-num{width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;flex-shrink:0;margin-top:1px}
+.why-num-amber{background:var(--amber-dim);color:var(--amber);border:1px solid rgba(251,191,36,.2)}
+.why-list li strong{color:var(--fg)}
+.analogy-content{display:flex;gap:16px;align-items:center}
+.analogy-icon-large{width:60px;height:60px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:24px;background:var(--green-dim);color:var(--green);border:1px solid var(--green-border);flex-shrink:0}
+.analogy-text{font-size:13px;color:var(--muted);line-height:1.5}.analogy-text strong{color:var(--fg)}
+.phone-mockup{padding:20px;background:rgba(0,0,0,.2);border-radius:14px;border:1px solid var(--border);margin-top:8px}
+.pm-screen{background:rgba(0,0,0,.3);border-radius:10px;padding:14px 16px;margin-bottom:12px;border:1px solid rgba(255,255,255,.05)}
+.pm-typed{font-size:16px;font-weight:600;color:var(--fg);margin-bottom:8px}
+.pm-cursor{display:inline-block;width:2px;height:18px;background:var(--accent);animation:cursorBlink 1s step-end infinite;vertical-align:text-bottom;margin-left:2px}
+@keyframes cursorBlink{0%,50%{opacity:1}51%,100%{opacity:0}}
+.pm-suggestions{display:flex;gap:8px}
+.pm-sug{padding:6px 14px;border-radius:8px;font-size:12px;font-weight:600;border:1px solid;transition:transform .3s}
+.pm-sug:hover{transform:translateY(-2px)}
+.pm-sug-top{background:var(--accent-dim);color:var(--accent);border-color:var(--accent-border);box-shadow:0 0 10px rgba(0,229,255,.1)}
+.pm-sug-mid{background:rgba(0,229,255,.05);color:var(--muted);border-color:rgba(0,229,255,.12)}
+.pm-sug-low{background:rgba(0,229,255,.02);color:var(--step-future);border-color:rgba(0,229,255,.06)}
+.pm-label{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin-bottom:8px;opacity:.5}
+.prob-chart{padding:14px;background:rgba(0,0,0,.15);border-radius:10px;border:1px solid var(--border)}
+.pc-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.pc-row:last-child{margin-bottom:0}
+.pc-token{min-width:56px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;text-align:right}
+.pc-track{flex:1;height:14px;background:rgba(0,0,0,.3);border-radius:4px;overflow:hidden}
+.pc-bar{height:100%;border-radius:4px;transition:width 1.2s cubic-bezier(.22,1,.36,1);position:relative;overflow:hidden}
+.pc-bar::after{content:'';position:absolute;top:0;left:-100%;width:100%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.1),transparent);animation:barShimmer 2.5s ease-in-out infinite}
+@keyframes barShimmer{0%{left:-100%}100%{left:100%}}
+.pc-bar-top{background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.pc-bar-high{background:linear-gradient(90deg,rgba(0,229,255,.5),rgba(188,19,254,.4))}
+.pc-bar-mid{background:linear-gradient(90deg,rgba(0,229,255,.25),rgba(188,19,254,.2))}
+.pc-bar-low{background:linear-gradient(90deg,rgba(0,229,255,.1),rgba(188,19,254,.08))}
+.pc-value{min-width:36px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;text-align:left}
+.pc-token-top{color:var(--accent)}.pc-value-top{color:var(--accent)}
+.pc-token-high{color:var(--accent2)}.pc-value-high{color:var(--accent2)}
+.pc-token-mid{color:var(--muted)}.pc-value-mid{color:var(--muted)}
+.pc-token-low{color:var(--step-future)}.pc-value-low{color:var(--step-future)}
+.flow-grid{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.flow-step{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:20px 18px;position:relative;overflow:hidden;transition:transform .4s,border-color .4s,box-shadow .4s;display:flex;flex-direction:column}
+.flow-step:hover{transform:translateY(-4px);box-shadow:0 14px 36px rgba(0,0,0,.3)}
+.flow-step::before{content:'';position:absolute;top:0;left:0;right:0;height:4px}
+.fs-header{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.fs-num{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:800;flex-shrink:0}
+.fs-title{font-size:15px;font-weight:700;color:var(--fg)}
+.fs-subtitle{font-family:'JetBrains Mono',monospace;font-size:8px;letter-spacing:1.5px;text-transform:uppercase;margin-top:1px}
+.fs-desc{font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:12px}.fs-desc strong{color:var(--fg)}
+.fs-dim{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:6px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:600;border:1px solid;margin-bottom:8px}
+.fs-visual{padding:12px;background:rgba(0,0,0,.15);border-radius:10px;border:1px solid var(--border)}
+.fs-1{border-color:rgba(0,229,255,.12)}.fs-1:hover{border-color:rgba(0,229,255,.3)}.fs-1::before{background:var(--accent)}.fs-1 .fs-num{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}.fs-1 .fs-subtitle{color:var(--accent)}.fs-1 .fs-dim{background:var(--accent-dim);color:var(--accent);border-color:rgba(0,229,255,.15)}
+.fs-2{border-color:rgba(0,255,157,.12)}.fs-2:hover{border-color:rgba(0,255,157,.3)}.fs-2::before{background:var(--green)}.fs-2 .fs-num{background:var(--green-dim);color:var(--green);border:1px solid var(--green-border)}.fs-2 .fs-subtitle{color:var(--green)}.fs-2 .fs-dim{background:var(--green-dim);color:var(--green);border-color:rgba(0,255,157,.15)}
+.fs-3{border-color:rgba(188,19,254,.12)}.fs-3:hover{border-color:rgba(188,19,254,.3)}.fs-3::before{background:var(--accent2)}.fs-3 .fs-num{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}.fs-3 .fs-subtitle{color:var(--accent2)}.fs-3 .fs-dim{background:var(--accent2-dim);color:var(--accent2);border-color:rgba(188,19,254,.15)}
+.fs-4{border-color:rgba(251,191,36,.12)}.fs-4:hover{border-color:rgba(251,191,36,.3)}.fs-4::before{background:var(--amber)}.fs-4 .fs-num{background:var(--amber-dim);color:var(--amber);border:1px solid var(--amber-border)}.fs-4 .fs-subtitle{color:var(--amber)}.fs-4 .fs-dim{background:var(--amber-dim);color:var(--amber);border-color:rgba(251,191,36,.15)}
+.fs-5{border-color:rgba(244,114,182,.12)}.fs-5:hover{border-color:rgba(244,114,182,.3)}.fs-5::before{background:var(--pink)}.fs-5 .fs-num{background:var(--pink-dim);color:var(--pink);border:1px solid var(--pink-border)}.fs-5 .fs-subtitle{color:var(--pink)}.fs-5 .fs-dim{background:var(--pink-dim);color:var(--pink);border-color:rgba(244,114,182,.15)}
+.fs-6{border-color:rgba(255,138,0,.12)}.fs-6:hover{border-color:rgba(255,138,0,.3)}.fs-6::before{background:var(--orange)}.fs-6 .fs-num{background:var(--orange-dim);color:var(--orange);border:1px solid var(--orange-border)}.fs-6 .fs-subtitle{color:var(--orange)}.fs-6 .fs-dim{background:var(--orange-dim);color:var(--orange);border-color:rgba(255,138,0,.15)}
+.fv-matrix{display:flex;flex-direction:column;gap:2px}
+.fv-matrix-row{display:flex;gap:2px}
+.fv-cell{height:22px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:8px;font-weight:600;transition:transform .3s}.fv-cell:hover{transform:scale(1.08)}
+.fv-label{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted);margin-bottom:6px;letter-spacing:1px;text-transform:uppercase}
+.fv-vector{display:flex;gap:3px;align-items:center}
+.fv-vec-cell{width:28px;height:22px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:7px;font-weight:600;transition:transform .3s}.fv-vec-cell:hover{transform:scale(1.1)}
+.fv-bracket{color:var(--muted);opacity:.3;font-size:16px;font-weight:300}
+.fv-ellipsis{color:var(--muted);opacity:.3;font-family:'JetBrains Mono',monospace;font-size:10px}
+.fv-logits{display:flex;flex-direction:column;gap:4px}
+.fv-logit-row{display:flex;align-items:center;gap:6px}
+.fv-logit-token{min-width:48px;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;text-align:right}
+.fv-logit-track{flex:1;height:12px;background:rgba(0,0,0,.3);border-radius:3px;overflow:hidden}
+.fv-logit-bar{height:100%;border-radius:3px}
+.fv-logit-val{min-width:36px;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:600;text-align:left}
+.fv-probs{display:flex;flex-direction:column;gap:4px}
+.fv-prob-row{display:flex;align-items:center;gap:6px}
+.fv-prob-token{min-width:48px;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;text-align:right}
+.fv-prob-track{flex:1;height:12px;background:rgba(0,0,0,.3);border-radius:3px;overflow:hidden}
+.fv-prob-bar{height:100%;border-radius:3px}
+.fv-prob-val{min-width:36px;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:600;text-align:left}
+.fv-argmax{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;border:1px solid}
+.fv-argmax-icon{font-size:14px}
+.fv-argmax-text{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700}
+.fv-argmax-token{font-size:14px;font-weight:800}
+.flow-loop{width:100%;display:flex;align-items:center;justify-content:center;gap:12px;padding:14px 20px;background:var(--card);border:1px solid var(--border);border-radius:14px;position:relative;overflow:hidden}
+.flow-loop::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--accent),var(--accent2),var(--pink),var(--amber),var(--green),var(--orange))}
+.fl-icon{font-size:18px;animation:loopSpin 4s linear infinite}
+@keyframes loopSpin{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
+.fl-text{font-size:13px;color:var(--muted);line-height:1.5}.fl-text strong{color:var(--fg)}
+.fl-arrow{font-size:20px;color:var(--accent);opacity:.5;animation:loopArrow 1.5s ease-in-out infinite}
+@keyframes loopArrow{0%,100%{opacity:.3;transform:translateX(0)}50%{opacity:.7;transform:translateX(4px)}}
+.pipeline-layout{width:100%;display:flex;flex-direction:column;gap:0;align-items:center}
+.pipe-step{width:100%;max-width:760px;display:flex;gap:0;align-items:stretch}
+.pipe-rail{display:flex;flex-direction:column;align-items:center;width:56px;flex-shrink:0}
+.pipe-node{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:16px;z-index:2;flex-shrink:0;position:relative}
+.pipe-connector{width:2px;flex:1;min-height:12px;position:relative;overflow:hidden}
+.pipe-connector-inner{width:100%;height:100%;border-radius:1px}
+.pipe-connector::after{content:'';position:absolute;top:0;left:0;width:100%;height:8px;border-radius:1px;animation:pipeFlow 1.8s ease-in-out infinite}
+@keyframes pipeFlow{0%{top:-8px;opacity:0}20%{opacity:1}80%{opacity:1}100%{top:100%;opacity:0}}
+.pipe-body{flex:1;min-width:0;background:var(--card);border:1px solid var(--border);border-radius:18px;padding:20px 22px;position:relative;overflow:hidden;transition:border-color .4s,box-shadow .4s}
+.pipe-body::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.pipe-step:hover .pipe-body{box-shadow:0 10px 28px rgba(0,0,0,.25)}
+.pb-header{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.pb-step-num{font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;width:22px;height:22px;border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.pb-title{font-size:15px;font-weight:700;color:var(--fg)}
+.pb-subtitle{font-family:'JetBrains Mono',monospace;font-size:8px;letter-spacing:1.5px;text-transform:uppercase;margin-top:1px}
+.pb-desc{font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:12px}.pb-desc strong{color:var(--fg)}
+.pb-dim{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:5px;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:600;border:1px solid;margin-bottom:10px}
+.pb-visual{padding:12px;background:rgba(0,0,0,.15);border-radius:10px;border:1px solid var(--border)}
+.ps-1 .pipe-node{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.ps-1 .pipe-connector-inner{background:linear-gradient(180deg,var(--accent),var(--green))}
+.ps-1 .pipe-connector::after{background:var(--accent)}
+.ps-1 .pipe-body{border-color:rgba(0,229,255,.1)}.ps-1:hover .pipe-body{border-color:rgba(0,229,255,.25)}.ps-1 .pipe-body::before{background:var(--accent)}
+.ps-1 .pb-step-num{background:var(--accent-dim);color:var(--accent);border:1px solid rgba(0,229,255,.2)}.ps-1 .pb-subtitle{color:var(--accent)}.ps-1 .pb-dim{background:var(--accent-dim);color:var(--accent);border-color:rgba(0,229,255,.15)}
+.ps-2 .pipe-node{background:var(--green-dim);color:var(--green);border:1px solid var(--green-border)}
+.ps-2 .pipe-connector-inner{background:linear-gradient(180deg,var(--green),var(--accent2))}
+.ps-2 .pipe-connector::after{background:var(--green)}
+.ps-2 .pipe-body{border-color:rgba(0,255,157,.1)}.ps-2:hover .pipe-body{border-color:rgba(0,255,157,.25)}.ps-2 .pipe-body::before{background:var(--green)}
+.ps-2 .pb-step-num{background:var(--green-dim);color:var(--green);border:1px solid rgba(0,255,157,.2)}.ps-2 .pb-subtitle{color:var(--green)}.ps-2 .pb-dim{background:var(--green-dim);color:var(--green);border-color:rgba(0,255,157,.15)}
+.ps-3 .pipe-node{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.ps-3 .pipe-connector-inner{background:linear-gradient(180deg,var(--accent2),var(--amber))}
+.ps-3 .pipe-connector::after{background:var(--accent2)}
+.ps-3 .pipe-body{border-color:rgba(188,19,254,.1)}.ps-3:hover .pipe-body{border-color:rgba(188,19,254,.25)}.ps-3 .pipe-body::before{background:var(--accent2)}
+.ps-3 .pb-step-num{background:var(--accent2-dim);color:var(--accent2);border:1px solid rgba(188,19,254,.2)}.ps-3 .pb-subtitle{color:var(--accent2)}.ps-3 .pb-dim{background:var(--accent2-dim);color:var(--accent2);border-color:rgba(188,19,254,.15)}
+.ps-4 .pipe-node{background:var(--amber-dim);color:var(--amber);border:1px solid var(--amber-border)}
+.ps-4 .pipe-connector-inner{background:linear-gradient(180deg,var(--amber),var(--pink))}
+.ps-4 .pipe-connector::after{background:var(--amber)}
+.ps-4 .pipe-body{border-color:rgba(251,191,36,.1)}.ps-4:hover .pipe-body{border-color:rgba(251,191,36,.25)}.ps-4 .pipe-body::before{background:var(--amber)}
+.ps-4 .pb-step-num{background:var(--amber-dim);color:var(--amber);border:1px solid rgba(251,191,36,.2)}.ps-4 .pb-subtitle{color:var(--amber)}.ps-4 .pb-dim{background:var(--amber-dim);color:var(--amber);border-color:rgba(251,191,36,.15)}
+.ps-5 .pipe-node{background:var(--pink-dim);color:var(--pink);border:1px solid var(--pink-border)}
+.ps-5 .pipe-connector-inner{background:linear-gradient(180deg,var(--pink),var(--orange))}
+.ps-5 .pipe-connector::after{background:var(--pink)}
+.ps-5 .pipe-body{border-color:rgba(244,114,182,.1)}.ps-5:hover .pipe-body{border-color:rgba(244,114,182,.25)}.ps-5 .pipe-body::before{background:var(--pink)}
+.ps-5 .pb-step-num{background:var(--pink-dim);color:var(--pink);border:1px solid rgba(244,114,182,.2)}.ps-5 .pb-subtitle{color:var(--pink)}.ps-5 .pb-dim{background:var(--pink-dim);color:var(--pink);border-color:rgba(244,114,182,.15)}
+.ps-6 .pipe-node{background:var(--orange-dim);color:var(--orange);border:1px solid var(--orange-border)}
+.ps-6 .pipe-body{border-color:rgba(255,138,0,.1)}.ps-6:hover .pipe-body{border-color:rgba(255,138,0,.25)}.ps-6 .pipe-body::before{background:var(--orange)}
+.ps-6 .pb-step-num{background:var(--orange-dim);color:var(--orange);border:1px solid rgba(255,138,0,.2)}.ps-6 .pb-subtitle{color:var(--orange)}.ps-6 .pb-dim{background:var(--orange-dim);color:var(--orange);border-color:rgba(255,138,0,.15)}
+.pb-token-row{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}
+.pb-tk{padding:4px 10px;border-radius:6px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;border:1px solid;transition:transform .3s}
+.pb-tk:hover{transform:translateY(-2px)}
+.pb-tk-done{background:var(--accent-dim);color:var(--accent);border-color:var(--accent-border)}
+.pb-tk-current{background:var(--green-dim);color:var(--green);border-color:var(--green-border);box-shadow:0 0 8px rgba(0,255,157,.12)}
+.pb-tk-new{background:var(--orange-dim);color:var(--orange);border-color:var(--orange-border);animation:newTkPulse 2s ease-in-out infinite}
+@keyframes newTkPulse{0%,100%{box-shadow:0 0 6px rgba(255,138,0,.1)}50%{box-shadow:0 0 16px rgba(255,138,0,.25)}}
+.pipe-summary{width:100%;max-width:760px;display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:8px}
+.ps-sum{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 10px;text-align:center;position:relative;overflow:hidden;transition:transform .4s,box-shadow .4s}
+.ps-sum:hover{transform:translateY(-3px);box-shadow:0 8px 20px rgba(0,0,0,.25)}
+.ps-sum::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.ps-sum-1::before{background:var(--accent)}.ps-sum-2::before{background:var(--green)}.ps-sum-3::before{background:var(--accent2)}.ps-sum-4::before{background:var(--amber)}.ps-sum-5::before{background:var(--pink)}.ps-sum-6::before{background:var(--orange)}
+.ps-sum-num{font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;margin-bottom:4px}
+.ps-sum-1 .ps-sum-num{color:var(--accent)}.ps-sum-2 .ps-sum-num{color:var(--green)}.ps-sum-3 .ps-sum-num{color:var(--accent2)}.ps-sum-4 .ps-sum-num{color:var(--amber)}.ps-sum-5 .ps-sum-num{color:var(--pink)}.ps-sum-6 .ps-sum-num{color:var(--orange)}
+.ps-sum-label{font-size:10px;color:var(--muted);line-height:1.3}
+.softmax-layout{width:100%;display:flex;flex-direction:column;gap:24px;align-items:center}
+.softmax-formula-card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:24px 32px;position:relative;overflow:hidden;text-align:center;transition:transform .4s,box-shadow .4s}
+.softmax-formula-card:hover{transform:translateY(-3px);box-shadow:0 12px 32px rgba(0,0,0,.3)}
+.softmax-formula-card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.formula-label{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2.5px;text-transform:uppercase;color:var(--accent);margin-bottom:14px;font-weight:600}
+.formula-main{font-size:clamp(22px,3vw,32px);font-weight:300;color:var(--fg);line-height:1.4;font-family:'JetBrains Mono',monospace}
+.formula-main .frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;margin:0 4px}
+.formula-main .frac-num{border-bottom:2px solid var(--muted);padding-bottom:4px;margin-bottom:4px}
+.formula-main .frac-den{padding-top:2px}
+.formula-main .e-exp{font-size:.65em;vertical-align:super;line-height:1}
+.formula-main .accent-z{color:var(--accent)}
+.formula-main .accent-sum{color:var(--accent2)}
+.formula-note{font-size:12px;color:var(--muted);margin-top:14px;line-height:1.5}
+.formula-note strong{color:var(--fg)}
+.softmax-transform{width:100%;max-width:900px;display:flex;align-items:stretch;gap:0;position:relative}
+.stf-col{flex:1;display:flex;flex-direction:column;gap:0}
+.stf-header{text-align:center;padding:12px 16px;border-radius:12px 12px 0 0;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase}
+.stf-header-logits{background:var(--amber-dim);color:var(--amber);border:1px solid var(--amber-border);border-bottom:none}
+.stf-header-probs{background:var(--green-dim);color:var(--green);border:1px solid var(--green-border);border-bottom:none}
+.stf-rows{display:flex;flex-direction:column;gap:0;border-radius:0 0 12px 12px;overflow:hidden}
+.stf-row{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.03);transition:background .3s}
+.stf-row:last-child{border-bottom:none}
+.stf-row:hover{background:rgba(255,255,255,.02)}
+.stf-token{min-width:64px;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;text-align:right}
+.stf-bar-wrap{flex:1;height:18px;background:rgba(0,0,0,.25);border-radius:4px;overflow:hidden;position:relative}
+.stf-bar{height:100%;border-radius:4px;transition:width .8s cubic-bezier(.22,1,.36,1);position:relative}
+.stf-bar::after{content:'';position:absolute;top:0;left:-100%;width:100%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.08),transparent);animation:barShimmer 3s ease-in-out infinite}
+.stf-val{min-width:52px;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;text-align:left}
+.stf-row-top .stf-token{color:var(--accent)}.stf-row-top .stf-val{color:var(--accent)}
+.stf-row-high .stf-token{color:var(--accent2)}.stf-row-high .stf-val{color:var(--accent2)}
+.stf-row-mid .stf-token{color:var(--muted)}.stf-row-mid .stf-val{color:var(--muted)}
+.stf-row-low .stf-token{color:var(--step-future)}.stf-row-low .stf-val{color:var(--step-future)}
+.stf-arrow{display:flex;flex-direction:column;align-items:center;justify-content:center;width:72px;flex-shrink:0;position:relative}
+.stf-arrow-line{width:2px;height:80%;background:linear-gradient(180deg,var(--amber),var(--green));border-radius:1px;position:relative;overflow:hidden}
+.stf-arrow-line::after{content:'';position:absolute;top:-8px;left:0;width:100%;height:12px;background:var(--amber);border-radius:1px;animation:arrowFlow 2s ease-in-out infinite}
+@keyframes arrowFlow{0%{top:-12px;opacity:0}20%{opacity:1}80%{opacity:1}100%{top:100%;opacity:0}}
+.stf-arrow-label{writing-mode:vertical-lr;text-orientation:mixed;font-family:'JetBrains Mono',monospace;font-size:8px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--accent2);margin:6px 0;position:absolute;top:50%;transform:translateY(-50%)}
+.stf-arrow-icon{font-size:16px;color:var(--accent2);position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:2;width:36px;height:36px;border-radius:50%;background:var(--card);border:1px solid var(--accent2-border);display:flex;align-items:center;justify-content:center;box-shadow:0 0 16px rgba(188,19,254,.15)}
+.stf-col-mid{flex:.9}
+.stf-header-expz{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border);border-bottom:none}
+.temp-control{width:100%;max-width:900px;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px 24px;position:relative;overflow:hidden;transition:transform .4s,box-shadow .4s}
+.temp-control:hover{transform:translateY(-2px);box-shadow:0 10px 28px rgba(0,0,0,.2)}
+.temp-control::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.tc-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.tc-title{font-size:14px;font-weight:700;color:var(--fg)}
+.tc-badge{font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;padding:4px 12px;border-radius:6px;border:1px solid}
+.tc-desc{font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:16px}
+.tc-desc strong{color:var(--fg)}
+.tc-slider-row{display:flex;align-items:center;gap:14px}
+.tc-slider-label{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);font-weight:600;min-width:26px;text-align:center}
+.tc-slider-wrap{flex:1;position:relative;height:8px;background:rgba(0,0,0,.3);border-radius:4px;cursor:pointer}
+.tc-slider-fill{height:100%;border-radius:4px;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .15s}
+.tc-slider-thumb{position:absolute;top:50%;width:18px;height:18px;border-radius:50%;background:var(--fg);border:2px solid var(--accent);transform:translate(-50%,-50%);cursor:grab;box-shadow:0 0 10px rgba(0,229,255,.3);transition:box-shadow .3s}
+.tc-slider-thumb:hover{box-shadow:0 0 18px rgba(0,229,255,.5)}
+.tc-slider-thumb:active{cursor:grabbing}
+.tc-value-display{font-family:'JetBrains Mono',monospace;font-size:18px;font-weight:800;min-width:60px;text-align:center;background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border);padding:4px 12px;border-radius:8px}
+.tc-presets{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.tc-preset{padding:5px 14px;border-radius:8px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;border:1px solid var(--border);background:rgba(255,255,255,.02);color:var(--muted);cursor:pointer;transition:all .3s}
+.tc-preset:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-dim)}
+.tc-preset.active{border-color:var(--accent);color:var(--accent);background:var(--accent-dim);box-shadow:0 0 8px rgba(0,229,255,.1)}
+.softmax-props{width:100%;max-width:900px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+.sp-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px 16px;text-align:center;position:relative;overflow:hidden;transition:transform .4s,box-shadow .4s}
+.sp-card:hover{transform:translateY(-3px);box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.sp-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.sp-1::before{background:var(--accent)}.sp-2::before{background:var(--accent2)}.sp-3::before{background:var(--green)}
+.sp-icon{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:16px;margin:0 auto 10px}
+.sp-1 .sp-icon{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.sp-2 .sp-icon{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.sp-3 .sp-icon{background:var(--green-dim);color:var(--green);border:1px solid var(--green-border)}
+.sp-title{font-size:13px;font-weight:700;color:var(--fg);margin-bottom:6px}
+.sp-desc{font-size:11.5px;color:var(--muted);line-height:1.45}.sp-desc strong{color:var(--fg)}
+.sum-indicator{display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:10px;background:var(--green-dim);border:1px solid var(--green-border);margin-top:8px}
+.sum-indicator i{color:var(--green);font-size:14px}
+.sum-indicator span{font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:600;color:var(--green)}
+
+/* ─── Frame 5: Key Points & Settings ─── */
+.summary-layout{width:100%;display:flex;flex-direction:column;gap:22px;align-items:center}
+
+/* Key Points */
+.kp-card{width:100%;max-width:900px;background:var(--card);border:1px solid var(--border);border-radius:20px;padding:28px 28px 24px;position:relative;overflow:hidden;transition:transform .4s,box-shadow .4s}
+.kp-card:hover{transform:translateY(-3px);box-shadow:0 12px 32px rgba(0,0,0,.3)}
+.kp-card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,var(--accent),var(--accent2),var(--pink))}
+.kp-header{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+.kp-icon{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border);flex-shrink:0}
+.kp-title{font-size:20px;font-weight:800;color:var(--fg);letter-spacing:-.5px}
+.kp-label{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--accent);font-weight:600}
+.kp-list{list-style:none;display:flex;flex-direction:column;gap:12px}
+.kp-list li{display:flex;gap:14px;align-items:flex-start;font-size:14px;color:var(--muted);line-height:1.5}
+.kp-num{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:800;flex-shrink:0;margin-top:1px}
+.kp-num-1{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.kp-num-2{background:var(--green-dim);color:var(--green);border:1px solid var(--green-border)}
+.kp-num-3{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.kp-num-4{background:var(--amber-dim);color:var(--amber);border:1px solid var(--amber-border)}
+.kp-num-5{background:var(--pink-dim);color:var(--pink);border:1px solid var(--pink-border)}
+.kp-list li strong{color:var(--fg)}
+.kp-highlight{padding:2px 8px;border-radius:4px;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700}
+.kp-hl-accent{background:var(--accent-dim);color:var(--accent)}
+.kp-hl-green{background:var(--green-dim);color:var(--green)}
+.kp-hl-amber{background:var(--amber-dim);color:var(--amber)}
+
+/* Settings Cards */
+.settings-row{width:100%;max-width:900px;display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.sett-card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:24px 22px;position:relative;overflow:hidden;transition:transform .4s,border-color .4s,box-shadow .4s;display:flex;flex-direction:column}
+.sett-card:hover{transform:translateY(-4px);box-shadow:0 14px 36px rgba(0,0,0,.3)}
+.sett-card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px}
+.sett-temp{border-color:rgba(255,138,0,.12)}.sett-temp:hover{border-color:rgba(255,138,0,.3)}
+.sett-temp::before{background:linear-gradient(90deg,var(--amber),var(--orange))}
+.sett-topk{border-color:rgba(188,19,254,.12)}.sett-topk:hover{border-color:rgba(188,19,254,.3)}
+.sett-topk::before{background:linear-gradient(90deg,var(--accent2),var(--pink))}
+.sett-icon-row{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.sett-icon{width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0}
+.sett-temp .sett-icon{background:var(--orange-dim);color:var(--orange);border:1px solid var(--orange-border)}
+.sett-topk .sett-icon{background:var(--accent2-dim);color:var(--accent2);border:1px solid var(--accent2-border)}
+.sett-title{font-size:17px;font-weight:700;color:var(--fg)}
+.sett-label{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;font-weight:600;margin-top:2px}
+.sett-temp .sett-label{color:var(--orange)}
+.sett-topk .sett-label{color:var(--accent2)}
+.sett-desc{font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:16px}.sett-desc strong{color:var(--fg)}
+
+/* Temperature spectrum visual */
+.temp-spectrum{padding:14px;background:rgba(0,0,0,.15);border-radius:12px;border:1px solid var(--border)}
+.ts-label-row{display:flex;justify-content:space-between;margin-bottom:8px}
+.ts-label{font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase}
+.ts-focused{color:var(--amber)}
+.ts-random{color:var(--orange)}
+.ts-bar{height:10px;border-radius:5px;background:linear-gradient(90deg,var(--amber),var(--orange));position:relative;overflow:hidden}
+.ts-bar::after{content:'';position:absolute;top:0;left:-100%;width:100%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.15),transparent);animation:barShimmer 3s ease-in-out infinite}
+.ts-endpoints{display:flex;justify-content:space-between;margin-top:8px}
+.ts-ep{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
+.ts-ep i{font-size:12px}
+.ts-ep-low i{color:var(--amber)}
+.ts-ep-high i{color:var(--orange)}
+.ts-ep-low strong{color:var(--amber)}
+.ts-ep-high strong{color:var(--orange)}
+
+/* Top-k / Top-p funnel visual */
+.funnel-visual{padding:14px;background:rgba(0,0,0,.15);border-radius:12px;border:1px solid var(--border)}
+.funnel-label{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:1px;text-transform:uppercase;color:var(--accent2);margin-bottom:10px;font-weight:600}
+.funnel-stages{display:flex;flex-direction:column;gap:6px;align-items:center}
+.funnel-stage{display:flex;align-items:center;gap:10px;width:100%}
+.funnel-bar{height:24px;border-radius:6px;display:flex;align-items:center;padding:0 10px;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;transition:transform .3s}
+.funnel-bar:hover{transform:scale(1.02)}
+.fb-all{width:100%;background:rgba(188,19,254,.08);color:var(--muted);border:1px solid rgba(188,19,254,.1)}
+.fb-topk{width:60%;background:rgba(188,19,254,.15);color:var(--accent2);border:1px solid rgba(188,19,254,.2)}
+.fb-topp{width:38%;background:rgba(188,19,254,.25);color:var(--accent2);border:1px solid rgba(188,19,254,.3)}
+.funnel-arrow{text-align:center;color:var(--accent2);opacity:.4;font-size:10px}
+.funnel-note{font-size:11px;color:var(--muted);line-height:1.4;margin-top:10px;text-align:center}.funnel-note strong{color:var(--accent2)}
+
+/* Bottom row: Intuition + What Comes Next */
+.bottom-row{width:100%;max-width:900px;display:grid;grid-template-columns:1.2fr .8fr;gap:18px}
+
+/* Intuition card */
+.intuition-card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:24px 22px;position:relative;overflow:hidden;transition:transform .4s,box-shadow .4s}
+.intuition-card:hover{transform:translateY(-3px);box-shadow:0 12px 28px rgba(0,0,0,.25)}
+.intuition-card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,var(--green),var(--accent))}
+.int-header{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.int-icon{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:18px;background:var(--green-dim);color:var(--green);border:1px solid var(--green-border);flex-shrink:0}
+.int-title{font-size:17px;font-weight:700;color:var(--fg)}
+.int-label{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--green);font-weight:600}
+.int-desc{font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:16px}.int-desc strong{color:var(--fg)}
+
+/* Guess flow */
+.guess-flow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:14px;background:rgba(0,0,0,.15);border-radius:12px;border:1px solid var(--border)}
+.gf-label{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin-bottom:8px;opacity:.6;width:100%}
+.gf-token{padding:6px 14px;border-radius:8px;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;border:1px solid;transition:transform .3s}
+.gf-token:hover{transform:translateY(-2px)}
+.gf-context{background:var(--accent-dim);color:var(--accent);border-color:var(--accent-border)}
+.gf-guess{background:var(--green-dim);color:var(--green);border-color:var(--green-border);position:relative}
+.gf-guess::before{content:'Guess ' attr(data-gnum);position:absolute;top:-8px;left:8px;font-size:7px;font-family:'JetBrains Mono',monospace;font-weight:700;letter-spacing:1px;text-transform:uppercase;background:var(--card);padding:0 4px;color:var(--green);border-radius:2px}
+.gf-arrow{color:var(--step-future);opacity:.3;font-size:12px;flex-shrink:0}
+.gf-ellipsis{color:var(--muted);opacity:.3;font-family:'JetBrains Mono',monospace;font-size:14px;letter-spacing:2px}
+
+/* What Comes Next card */
+.next-card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:24px 22px;position:relative;overflow:hidden;transition:transform .4s,box-shadow .4s;display:flex;flex-direction:column;justify-content:space-between}
+.next-card:hover{transform:translateY(-3px);box-shadow:0 12px 28px rgba(0,0,0,.25)}
+.next-card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,var(--pink),var(--orange))}
+.nxt-header{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.nxt-icon{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:18px;background:var(--pink-dim);color:var(--pink);border:1px solid var(--pink-border);flex-shrink:0}
+.nxt-title{font-size:17px;font-weight:700;color:var(--fg)}
+.nxt-label{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--pink);font-weight:600}
+.nxt-desc{font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:16px}.nxt-desc strong{color:var(--fg)}
+.nxt-teaser{padding:16px;border-radius:12px;background:linear-gradient(135deg,rgba(244,114,182,.08),rgba(255,138,0,.08));border:1px solid rgba(244,114,182,.15);text-align:center}
+.nxt-teaser-step{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--pink);font-weight:700;margin-bottom:6px}
+.nxt-teaser-title{font-size:16px;font-weight:800;color:var(--fg);margin-bottom:4px}
+.nxt-teaser-sub{font-size:11px;color:var(--muted);line-height:1.4}
+.nxt-teaser-icon{font-size:24px;margin-bottom:8px;animation:rocketFloat 3s ease-in-out infinite}
+@keyframes rocketFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+
+.nav-bar{position:absolute;bottom:22px;left:50%;transform:translateX(-50%) translateY(14px);display:flex;align-items:center;gap:12px;z-index:10;opacity:0;transition:opacity .4s,transform .4s;pointer-events:none}
+.nav-bar.nav-show{opacity:1;transform:translateX(-50%) translateY(0);pointer-events:auto}
+.nav-dot{width:10px;height:10px;border-radius:50%;background:var(--border);cursor:pointer;transition:all .35s;border:none;outline:none;padding:0}
+.nav-dot.active{background:var(--accent);box-shadow:0 0 12px rgba(0,229,255,.5);width:28px;border-radius:5px}
+.nav-btn{width:38px;height:38px;border-radius:50%;border:1px solid var(--border);background:rgba(15,22,41,.88);color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .3s;font-size:13px;backdrop-filter:blur(8px)}
+.nav-btn:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-dim)}
+.nav-btn:disabled{opacity:.2;cursor:not-allowed;pointer-events:none}
+.step-counter{position:absolute;bottom:26px;right:34px;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);z-index:10;letter-spacing:1px;opacity:0;transform:translateY(10px);transition:opacity .4s,transform .4s;pointer-events:none}
+.step-counter.nav-show{opacity:1;transform:translateY(0)}
+.step-counter .current{color:var(--accent);font-weight:600}
+@media(max-width:900px){
+  .two-col,.flow-grid{grid-template-columns:1fr;gap:20px}
+  .pipe-summary{grid-template-columns:1fr 1fr 1fr}
+  .frame-inner{padding:24px 18px 70px}
+  .softmax-transform{flex-direction:column;gap:10px}
+  .stf-arrow{width:100%;height:48px;flex-direction:row}
+  .stf-arrow-line{width:80%;height:2px}
+  .stf-arrow-label{writing-mode:horizontal-tb;position:static;transform:none}
+  .stf-arrow-icon{position:static;transform:none}
+  .softmax-props{grid-template-columns:1fr}
+  .softmax-formula-card{padding:18px 16px}
+  .formula-main{font-size:18px}
+  .settings-row{grid-template-columns:1fr}
+  .bottom-row{grid-template-columns:1fr}
+}
+@media(max-width:600px){
+  .softmax-transform{flex-direction:column}
+  .stf-col-mid{display:none}
+  .stf-arrow{display:none}
+  .kp-card{padding:20px 16px}
+  .sett-card{padding:18px 16px}
+}
+@media(prefers-reduced-motion:reduce){*{transition-duration:0s!important;animation:none!important}}
+</style>
+</head>
+<body>
+<canvas class="bg-canvas" id="bgCanvas"></canvas>
+<div class="app">
+<nav class="topbar">
+  <div class="topbar-left"><i class="fas fa-brain"></i><span>HOW LLM WORKS</span></div>
+  <div class="topbar-right" id="topbarStep">STEP 6: NEXT TOKEN PREDICTION</div>
+</nav>
+<main class="stage" id="stage">
+
+<!-- ═══ FRAME 1: Hero ═══ -->
+<section class="frame active" data-step="0" data-label="STEP 6: NEXT TOKEN PREDICTION">
+<div class="frame-inner">
+<section class="hero">
+  <div class="step-badge rv" data-rv="0"><i class="fas fa-forward"></i> STEP 06</div>
+  <h1 class="hero-title rv" data-rv="1">STEP 6<br><span class="grad">NEXT TOKEN PREDICTION</span></h1>
+  <p class="hero-subtitle rv" data-rv="2">From understanding to generation — picking the next word.</p>
+  <p class="hero-desc rv" data-rv="3">After the Transformer uses <strong>attention to understand context</strong>, it must decide what comes next. It does this by assigning a <strong>probability to every token in the vocabulary</strong> and selecting the most likely one.</p>
+</section>
+<div class="two-col">
+  <div class="col-left">
+    <div class="info-card card-def rv rv-scale" data-rv="4">
+      <div class="ic-header"><div class="ic-icon"><i class="fas fa-bullseye"></i></div><div><div class="ic-label">Definition</div><div class="ic-title">What Is Next Token Prediction?</div></div></div>
+      <div class="ic-desc">Next Token Prediction is the operation where the model <strong>predicts the most likely next token</strong> based on the final hidden representation of the sequence. It assigns a <strong>probability to each token</strong> in the vocabulary, then picks the one with the highest score.</div>
+      <div class="prob-chart" id="probChart1"></div>
+    </div>
+    <div class="info-card card-analogy rv" data-rv="5">
+      <div class="ic-header"><div class="ic-icon"><i class="fas fa-lightbulb"></i></div><div><div class="ic-label">Real-Life Analogy</div><div class="ic-title">Phone Keyboard Suggestions</div></div></div>
+      <div class="analogy-content"><div class="analogy-icon-large"><i class="fas fa-mobile-alt"></i></div><div class="analogy-text">When you type on your phone, it suggests the <strong>next word based on what you've already typed</strong>. LLMs do the same thing — but at a <strong>massively larger scale</strong>, considering the entire context.</div></div>
+      <div class="phone-mockup">
+        <div class="pm-screen"><div class="pm-typed">I love machine<span class="pm-cursor"></span></div></div>
+        <div class="pm-label">Suggested next words</div>
+        <div class="pm-suggestions"><div class="pm-sug pm-sug-top">learning</div><div class="pm-sug pm-sug-mid">translation</div><div class="pm-sug pm-sug-low">shop</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-right">
+    <div class="info-card card-why rv rv-right" data-rv="6">
+      <div class="ic-header"><div class="ic-icon"><i class="fas fa-list-ol"></i></div><div><div class="ic-label">Core Question</div><div class="ic-title">Why Predict One by One?</div></div></div>
+      <div class="ic-desc">Instead of generating an entire sequence at once, LLMs predict <strong>one token at a time</strong>. Here's why this matters:</div>
+      <ul class="why-list">
+        <li><div class="why-num why-num-amber">1</div><span><strong>Flexible &amp; controllable</strong> — Each step can be guided, filtered, or stopped</span></li>
+        <li><div class="why-num why-num-amber">2</div><span><strong>Adapts to new tokens</strong> — Each prediction updates the context for the next</span></li>
+        <li><div class="why-num why-num-amber">3</div><span><strong>Handles variable-length output</strong> — No need to pre-decide output length</span></li>
+        <li><div class="why-num why-num-amber">4</div><span><strong>Enables creative generation</strong> — Sampling from probabilities adds diversity</span></li>
+      </ul>
+    </div>
+    <div class="info-card card-process rv rv-right" data-rv="7">
+      <div class="ic-header"><div class="ic-icon"><i class="fas fa-map-signs"></i></div><div><div class="ic-label">Progress</div><div class="ic-title">Where We Are</div></div></div>
+      <div class="journey-track">
+        <div class="jt-step jt-done"><div class="jt-rail"><div class="jt-dot"></div><div class="jt-line"></div></div><div class="jt-content"><span class="jt-title">Input</span><span class="jt-step-num">01</span></div></div>
+        <div class="jt-step jt-done"><div class="jt-rail"><div class="jt-dot"></div><div class="jt-line"></div></div><div class="jt-content"><span class="jt-title">Tokenization</span><span class="jt-step-num">02</span></div></div>
+        <div class="jt-step jt-done"><div class="jt-rail"><div class="jt-dot"></div><div class="jt-line"></div></div><div class="jt-content"><span class="jt-title">Embeddings</span><span class="jt-step-num">03</span></div></div>
+        <div class="jt-step jt-done"><div class="jt-rail"><div class="jt-dot"></div><div class="jt-line"></div></div><div class="jt-content"><span class="jt-title">Transformer</span><span class="jt-step-num">04</span></div></div>
+        <div class="jt-step jt-done"><div class="jt-rail"><div class="jt-dot"></div><div class="jt-line"></div></div><div class="jt-content"><span class="jt-title">Attention</span><span class="jt-step-num">05</span></div></div>
+        <div class="jt-step jt-current" style="position:relative"><div class="jt-current-bg"></div><div class="jt-rail"><div class="jt-dot"></div><div class="jt-line"></div></div><div class="jt-content" style="position:relative;z-index:1"><span class="jt-title">Next Token Prediction</span><span class="jt-step-num">06</span></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+</section>
+
+<!-- ═══ FRAME 2: 6-Step Grid ═══ -->
+<section class="frame" data-step="1" data-label="HOW NEXT TOKEN PREDICTION WORKS">
+<div class="frame-inner">
+<div class="sec-title">
+  <div class="step-badge rv" data-rv="0"><i class="fas fa-sitemap"></i> 6-STEP FLOW</div>
+  <h2 class="rv" data-rv="1">How Next Token Prediction <span class="grad">Works</span></h2>
+  <p class="rv" data-rv="2">From context vectors to a predicted token — every step with dimensions, math, and example values.</p>
+</div>
+<div style="width:100%;display:flex;flex-direction:column;gap:18px" class="rv rv-scale" data-rv="3">
+  <div class="flow-grid">
+    <div class="flow-step fs-1 rv" data-rv="4"><div class="fs-header"><div class="fs-num">1</div><div><div class="fs-title">Context Representation</div><div class="fs-subtitle">After Transformer layers</div></div></div><div class="fs-desc">After all Transformer layers, we have a matrix of <strong>context-aware vectors</strong> — one per token position. Each vector encodes the meaning of its token <strong>in context</strong>.</div><div class="fs-dim"><i class="fas fa-shapes" style="font-size:9px"></i> Shape: [n × d<sub>model</sub>]</div><div class="fs-visual"><div class="fv-label">Output matrix (n = 4, d = 6 shown)</div><div class="fv-matrix" id="flowMatrix1"></div></div></div>
+    <div class="flow-step fs-2 rv" data-rv="5"><div class="fs-header"><div class="fs-num">2</div><div><div class="fs-title">Final Hidden State</div><div class="fs-subtitle">Last position vector</div></div></div><div class="fs-desc">We extract the <strong>last token's hidden state</strong> — the vector at the final position. This vector has "seen" all previous tokens via attention and encodes the <strong>full sequence context</strong>.</div><div class="fs-dim"><i class="fas fa-shapes" style="font-size:9px"></i> Shape: [1 × d<sub>model</sub>]</div><div class="fs-visual"><div class="fv-label">Last row of the matrix</div><div class="fv-vector"><span class="fv-bracket">[</span><div class="fv-vec-cell" style="background:rgba(0,255,157,.15);color:var(--green)">0.23</div><div class="fv-vec-cell" style="background:rgba(0,255,157,.1);color:var(--green)">-0.41</div><div class="fv-vec-cell" style="background:rgba(0,255,157,.2);color:var(--green)">0.87</div><div class="fv-vec-cell" style="background:rgba(0,255,157,.08);color:var(--green)">0.12</div><span class="fv-ellipsis">…</span><div class="fv-vec-cell" style="background:rgba(0,255,157,.12);color:var(--green)">-0.55</div><span class="fv-bracket">]</span></div></div></div>
+    <div class="flow-step fs-3 rv" data-rv="6"><div class="fs-header"><div class="fs-num">3</div><div><div class="fs-title">Linear Projection to Vocab Size</div><div class="fs-subtitle">Multiply by weight matrix</div></div></div><div class="fs-desc">The hidden state is multiplied by the <strong>LM Head weight matrix</strong> (W), projecting from d<sub>model</sub> to <strong>V dimensions</strong> (vocabulary size). Each vocab token gets a raw score (logit).</div><div class="fs-dim"><i class="fas fa-shapes" style="font-size:9px"></i> [1 × d<sub>model</sub>] × [d<sub>model</sub> × V] → [1 × V]</div><div class="fs-visual"><div class="fv-label">Logits (raw scores)</div><div class="fv-logits" id="flowLogits"></div></div></div>
+    <div class="flow-step fs-4 rv" data-rv="7"><div class="fs-header"><div class="fs-num">4</div><div><div class="fs-title">Convert to Probabilities</div><div class="fs-subtitle">Apply softmax</div></div></div><div class="fs-desc">Raw logits passed through <strong>softmax</strong> → probability distribution. All values <strong>between 0 and 1</strong>, sum to exactly 1. Higher logit → higher probability.</div><div class="fs-dim"><i class="fas fa-shapes" style="font-size:9px"></i> softmax(logits) → [1 × V]</div><div class="fs-visual"><div class="fv-label">Probabilities (sum = 1.000)</div><div class="fv-probs" id="flowProbs"></div></div></div>
+    <div class="flow-step fs-5 rv" data-rv="8"><div class="fs-header"><div class="fs-num">5</div><div><div class="fs-title">Select Highest Probability Token</div><div class="fs-subtitle">argmax or sampling</div></div></div><div class="fs-desc">Token with <strong>highest probability</strong> is selected. <strong>Greedy</strong>: always argmax. <strong>Sampling</strong>: weighted random for creative outputs.</div><div class="fs-visual"><div class="fv-label">Selected token</div><div class="fv-argmax" style="background:var(--pink-dim);border-color:var(--pink-border)"><div class="fv-argmax-icon" style="color:var(--pink)"><i class="fas fa-crown"></i></div><div><div class="fv-argmax-text" style="color:var(--pink)">argmax(p) =</div><div class="fv-argmax-token" style="color:var(--fg)">"learning"</div></div><div style="margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:800;color:var(--accent)">0.352</div></div><div style="margin-top:8px;display:flex;gap:6px"><div style="padding:4px 10px;border-radius:6px;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:600;background:var(--pink-dim);color:var(--pink);border:1px solid rgba(244,114,182,.15)">Greedy: always pick max</div><div style="padding:4px 10px;border-radius:6px;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:600;background:rgba(255,255,255,.03);color:var(--muted);border:1px solid rgba(255,255,255,.06)">Sampling: weighted random</div></div></div></div>
+    <div class="flow-step fs-6 rv" data-rv="9"><div class="fs-header"><div class="fs-num">6</div><div><div class="fs-title">Next Token</div><div class="fs-subtitle">Append &amp; repeat</div></div></div><div class="fs-desc">Predicted token is <strong>appended to the sequence</strong>. Forward pass runs again with the longer sequence. Loops until a <strong>stop token</strong> or max length.</div><div class="fs-visual"><div class="fv-label">Sequence grows by one token</div><div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><div style="padding:4px 10px;border-radius:6px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;background:var(--green-dim);color:var(--green);border:1px solid var(--green-border)">I</div><div style="padding:4px 10px;border-radius:6px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;background:var(--green-dim);color:var(--green);border:1px solid var(--green-border)">love</div><div style="padding:4px 10px;border-radius:6px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;background:var(--green-dim);color:var(--green);border:1px solid var(--green-border)">machine</div><div style="color:var(--muted);opacity:.3;font-size:12px">+</div><div style="padding:4px 10px;border-radius:6px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;background:var(--orange-dim);color:var(--orange);border:1px solid var(--orange-border);box-shadow:0 0 10px rgba(255,138,0,.15)">learning</div></div><div style="display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:6px;background:rgba(255,138,0,.05);border:1px solid rgba(255,138,0,.1)"><i class="fas fa-redo" style="font-size:10px;color:var(--orange)"></i><span style="font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--orange)">Repeat from Step 1</span></div></div></div>
+  </div>
+  <div class="flow-loop rv" data-rv="10">
+    <div class="fl-icon" style="color:var(--accent2)"><i class="fas fa-sync-alt"></i></div>
+    <div class="fl-text"><strong>Autoregressive loop:</strong> Each predicted token feeds back into the input. The model generates one token at a time, building the output incrementally.</div>
+    <div class="fl-arrow"><i class="fas fa-long-arrow-alt-right"></i></div>
+  </div>
+</div>
+</div>
+</section>
+
+<!-- ═══ FRAME 3: Visual Pipeline ═══ -->
+<section class="frame" data-step="2" data-label="VISUAL PIPELINE">
+<div class="frame-inner">
+<div class="sec-title">
+  <div class="step-badge rv" data-rv="0"><i class="fas fa-project-diagram"></i> END-TO-END FLOW</div>
+  <h2 class="rv" data-rv="1">The Complete <span class="grad">Prediction Pipeline</span></h2>
+  <p class="rv" data-rv="2">Follow the data from Transformer output to the predicted next token — "Explain photosynthesis for a" → "is".</p>
+</div>
+<div class="pipeline-layout rv rv-scale" data-rv="3">
+  <div class="pipe-step ps-1 rv" data-rv="4"><div class="pipe-rail"><div class="pipe-node"><i class="fas fa-layer-group"></i></div><div class="pipe-connector"><div class="pipe-connector-inner"></div></div></div><div class="pipe-body"><div class="pb-header"><div class="pb-step-num">1</div><div><div class="pb-title">Context Representation</div><div class="pb-subtitle">Transformer output vectors</div></div></div><div class="pb-desc">After all Transformer layers, each token position has a <strong>context-aware vector</strong>. These vectors encode the meaning of every token <strong>in relation to all others</strong>.</div><div class="pb-dim"><i class="fas fa-shapes" style="font-size:8px"></i> Shape: [n × d<sub>model</sub>]</div><div class="pb-visual"><div class="pb-token-row"><div class="pb-tk pb-tk-done">Explain</div><div class="pb-tk pb-tk-done">photo-</div><div class="pb-tk pb-tk-done">synthesis</div><div class="pb-tk pb-tk-done">for</div><div class="pb-tk pb-tk-current">a</div></div><div style="font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted);opacity:.5;margin-top:6px">Each token → one context vector</div></div></div></div>
+  <div class="pipe-step ps-2 rv" data-rv="5"><div class="pipe-rail"><div class="pipe-node"><i class="fas fa-crosshairs"></i></div><div class="pipe-connector"><div class="pipe-connector-inner"></div></div></div><div class="pipe-body"><div class="pb-header"><div class="pb-step-num">2</div><div><div class="pb-title">Final Hidden State</div><div class="pb-subtitle">Last position vector</div></div></div><div class="pb-desc">Extract the <strong>last token's vector</strong> (position of "a"). This vector has attended to all previous tokens and encodes the <strong>full sequence meaning</strong>.</div><div class="pb-dim"><i class="fas fa-shapes" style="font-size:8px"></i> Shape: [d<sub>model</sub>]</div><div class="pb-visual"><div style="display:flex;gap:3px;align-items:center"><div class="fv-vec-cell" style="background:rgba(0,255,157,.15);color:var(--green)">0.34</div><div class="fv-vec-cell" style="background:rgba(0,255,157,.1);color:var(--green)">-0.72</div><div class="fv-vec-cell" style="background:rgba(0,255,157,.2);color:var(--green)">1.05</div><div class="fv-vec-cell" style="background:rgba(0,255,157,.08);color:var(--green)">0.18</div><span class="fv-ellipsis">…</span><div class="fv-vec-cell" style="background:rgba(0,255,157,.12);color:var(--green)">-0.41</div></div><div style="font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--green);opacity:.5;margin-top:6px">↑ Vector for "a" (last position)</div></div></div></div>
+  <div class="pipe-step ps-3 rv" data-rv="6"><div class="pipe-rail"><div class="pipe-node"><i class="fas fa-project-diagram"></i></div><div class="pipe-connector"><div class="pipe-connector-inner"></div></div></div><div class="pipe-body"><div class="pb-header"><div class="pb-step-num">3</div><div><div class="pb-title">Linear Projection to Vocab Size</div><div class="pb-subtitle">Multiply by weight matrix W</div></div></div><div class="pb-desc">Multiply the hidden state by the <strong>LM Head weight matrix</strong>. This projects from d<sub>model</sub> dimensions to <strong>V dimensions</strong> (one score per vocab token).</div><div class="pb-dim"><i class="fas fa-shapes" style="font-size:8px"></i> [d<sub>model</sub>] × [d<sub>model</sub> × V] → [V]</div><div class="pb-visual"><div class="fv-label">Raw scores (logits)</div><div class="fv-logits"><div class="fv-logit-row"><div class="fv-logit-token" style="color:var(--accent2)">is</div><div class="fv-logit-track"><div class="fv-logit-bar" style="width:85%;background:linear-gradient(90deg,var(--accent2),rgba(188,19,254,.5))"></div></div><div class="fv-logit-val" style="color:var(--accent2)">3.87</div></div><div class="fv-logit-row"><div class="fv-logit-token" style="color:var(--muted)">process</div><div class="fv-logit-track"><div class="fv-logit-bar" style="width:45%;background:linear-gradient(90deg,rgba(188,19,254,.3),rgba(188,19,254,.15))"></div></div><div class="fv-logit-val" style="color:var(--muted)">1.42</div></div><div class="fv-logit-row"><div class="fv-logit-token" style="color:var(--muted)">vital</div><div class="fv-logit-track"><div class="fv-logit-bar" style="width:28%;background:linear-gradient(90deg,rgba(188,19,254,.2),rgba(188,19,254,.08))"></div></div><div class="fv-logit-val" style="color:var(--muted)">0.31</div></div><div class="fv-logit-row"><div class="fv-logit-token" style="color:var(--step-future)">the</div><div class="fv-logit-track"><div class="fv-logit-bar" style="width:12%;background:linear-gradient(90deg,rgba(188,19,254,.08),rgba(188,19,254,.03))"></div></div><div class="fv-logit-val" style="color:var(--step-future)">-1.15</div></div></div></div></div></div>
+  <div class="pipe-step ps-4 rv" data-rv="7"><div class="pipe-rail"><div class="pipe-node"><i class="fas fa-chart-pie"></i></div><div class="pipe-connector"><div class="pipe-connector-inner"></div></div></div><div class="pipe-body"><div class="pb-header"><div class="pb-step-num">4</div><div><div class="pb-title">Convert to Probabilities</div><div class="pb-subtitle">Apply softmax → sum = 1</div></div></div><div class="pb-desc">Softmax transforms logits into a <strong>valid probability distribution</strong>. All values become between 0 and 1, and they <strong>sum to exactly 1</strong>.</div><div class="pb-dim"><i class="fas fa-shapes" style="font-size:8px"></i> softmax(logits) → [V]</div><div class="pb-visual"><div class="fv-label">Probabilities (Σ = 1.000)</div><div class="fv-probs"><div class="fv-prob-row"><div class="fv-prob-token" style="color:var(--amber)">is</div><div class="fv-prob-track"><div class="fv-prob-bar" style="width:72%;background:linear-gradient(90deg,var(--amber),rgba(251,191,36,.5))"></div></div><div class="fv-prob-val" style="color:var(--amber)">0.352</div></div><div class="fv-prob-row"><div class="fv-prob-token" style="color:var(--muted)">process</div><div class="fv-prob-track"><div class="fv-prob-bar" style="width:28%;background:linear-gradient(90deg,rgba(251,191,36,.25),rgba(251,191,36,.12))"></div></div><div class="fv-prob-val" style="color:var(--muted)">0.195</div></div><div class="fv-prob-row"><div class="fv-prob-token" style="color:var(--muted)">vital</div><div class="fv-prob-track"><div class="fv-prob-bar" style="width:12%;background:linear-gradient(90deg,rgba(251,191,36,.12),rgba(251,191,36,.05))"></div></div><div class="fv-prob-val" style="color:var(--muted)">0.083</div></div><div class="fv-prob-row"><div class="fv-prob-token" style="color:var(--step-future)">the</div><div class="fv-prob-track"><div class="fv-prob-bar" style="width:3%;background:linear-gradient(90deg,rgba(251,191,36,.05),rgba(251,191,36,.02))"></div></div><div class="fv-prob-val" style="color:var(--step-future)">0.001</div></div></div></div></div></div>
+  <div class="pipe-step ps-5 rv" data-rv="8"><div class="pipe-rail"><div class="pipe-node"><i class="fas fa-trophy"></i></div><div class="pipe-connector"><div class="pipe-connector-inner"></div></div></div><div class="pipe-body"><div class="pb-header"><div class="pb-step-num">5</div><div><div class="pb-title">Select Highest Probability Token</div><div class="pb-subtitle">argmax(p)</div></div></div><div class="pb-desc">The token with the <strong>highest probability</strong> wins. In this case, <strong>"is"</strong> with p = 0.352. With sampling, we might pick a different token weighted by these probabilities.</div><div class="pb-visual"><div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:12px;background:var(--pink-dim);border:1px solid var(--pink-border)"><div style="width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;background:var(--pink-dim);color:var(--pink);border:1px solid var(--pink-border)"><i class="fas fa-crown"></i></div><div><div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--pink);letter-spacing:1px;text-transform:uppercase">Selected</div><div style="font-size:22px;font-weight:800;color:var(--fg)">"is"</div></div><div style="margin-left:auto;text-align:right"><div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted)">probability</div><div style="font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:800;color:var(--amber)">0.352</div></div></div></div></div></div>
+  <div class="pipe-step ps-6 rv" data-rv="9"><div class="pipe-rail"><div class="pipe-node"><i class="fas fa-plus-circle"></i></div></div><div class="pipe-body"><div class="pb-header"><div class="pb-step-num">6</div><div><div class="pb-title">Next Token — Append &amp; Loop</div><div class="pb-subtitle">Add to sequence, repeat</div></div></div><div class="pb-desc">The predicted token <strong>"is"</strong> is appended to the input sequence. The entire forward pass runs again with the <strong>new, longer sequence</strong>. This continues until an <strong>EOS token</strong> or max length.</div><div class="pb-visual"><div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><div class="pb-tk pb-tk-done">Explain</div><div class="pb-tk pb-tk-done">photo-</div><div class="pb-tk pb-tk-done">synthesis</div><div class="pb-tk pb-tk-done">for</div><div class="pb-tk pb-tk-done">a</div><div style="color:var(--muted);opacity:.3;font-size:14px">+</div><div class="pb-tk pb-tk-new">is</div></div><div style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;background:rgba(255,138,0,.05);border:1px solid rgba(255,138,0,.1)"><i class="fas fa-redo" style="font-size:11px;color:var(--orange);animation:loopSpin 3s linear infinite"></i><span style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--orange);font-weight:600">Loop back to Step 1 with new sequence</span></div></div></div></div>
+  <div class="pipe-summary rv" data-rv="10"><div class="ps-sum ps-sum-1"><div class="ps-sum-num">1</div><div class="ps-sum-label">Context<br>Vectors</div></div><div class="ps-sum ps-sum-2"><div class="ps-sum-num">2</div><div class="ps-sum-label">Last<br>Hidden</div></div><div class="ps-sum ps-sum-3"><div class="ps-sum-num">3</div><div class="ps-sum-label">Linear<br>Project</div></div><div class="ps-sum ps-sum-4"><div class="ps-sum-num">4</div><div class="ps-sum-label">Softmax<br>Prob</div></div><div class="ps-sum ps-sum-5"><div class="ps-sum-num">5</div><div class="ps-sum-label">Select<br>Token</div></div><div class="ps-sum ps-sum-6"><div class="ps-sum-num">6</div><div class="ps-sum-label">Append<br>&amp; Loop</div></div></div>
+</div>
+</div>
+</section>
+
+<!-- ═══ FRAME 4: Softmax Deep Dive ═══ -->
+<section class="frame" data-step="3" data-label="FROM SCORES TO PROBABILITIES">
+<div class="frame-inner">
+<div class="sec-title">
+  <div class="step-badge rv" data-rv="0"><i class="fas fa-chart-line"></i> SOFTMAX DEEP DIVE</div>
+  <h2 class="rv" data-rv="1">From Scores to <span class="grad">Probabilities</span></h2>
+  <p class="rv" data-rv="2">Softmax converts raw logits into a valid probability distribution — every value between 0 and 1, and they all sum to exactly 1.</p>
+</div>
+<div class="softmax-layout rv rv-scale" data-rv="3">
+  <div class="softmax-formula-card rv" data-rv="4">
+    <div class="formula-label">The Softmax Function</div>
+    <div class="formula-main"><span class="accent-z">P<sub>i</sub></span> = <span class="frac"><span class="frac-num">e<sup class="e-exp"><span class="accent-z">z<sub>i</sub></span> / <span class="accent-sum">T</span></sup></span><span class="frac-den"><span class="accent-sum">&Sigma;</span><sub>j=1</sub><sup>|V|</sup> e<sup class="e-exp"><span class="accent-z">z<sub>j</sub></span> / <span class="accent-sum">T</span></sup></span></span></div>
+    <div class="formula-note"><strong>z<sub>i</sub></strong> = raw logit score for token i &nbsp;|&nbsp; <strong>T</strong> = temperature &nbsp;|&nbsp; <strong>|V|</strong> = vocabulary size</div>
+  </div>
+  <div class="softmax-transform rv" data-rv="5" id="softmaxTransform">
+    <div class="stf-col" id="stfLogitsCol"><div class="stf-header stf-header-logits">Raw Scores (Logits)</div><div class="stf-rows" id="stfLogitRows"></div></div>
+    <div class="stf-arrow"><div class="stf-arrow-line"></div><div class="stf-arrow-icon"><i class="fas fa-bolt"></i></div><div class="stf-arrow-label">Softmax</div></div>
+    <div class="stf-col stf-col-mid" id="stfExpzCol"><div class="stf-header stf-header-expz">e<sup>z/T</sup> Values</div><div class="stf-rows" id="stfExpzRows"></div></div>
+    <div class="stf-arrow"><div class="stf-arrow-line"></div><div class="stf-arrow-icon"><i class="fas fa-divide"></i></div><div class="stf-arrow-label">Normalize</div></div>
+    <div class="stf-col" id="stfProbsCol"><div class="stf-header stf-header-probs">Probabilities</div><div class="stf-rows" id="stfProbRows"></div><div class="sum-indicator" id="sumIndicator"><i class="fas fa-check-circle"></i><span>Sum = <span id="sumValue">1.000</span></span></div></div>
+  </div>
+  <div class="temp-control rv" data-rv="6">
+    <div class="tc-header"><div class="tc-title"><i class="fas fa-temperature-high" style="color:var(--accent2);margin-right:8px"></i>Temperature Control</div><div class="tc-badge" id="tempBadge" style="background:var(--accent-dim);color:var(--accent);border-color:var(--accent-border)">T = 1.00</div></div>
+    <div class="tc-desc"><strong>Temperature (T)</strong> controls how "sharp" or "flat" the probability distribution is. Low T makes the top token more dominant; high T spreads probability more evenly across tokens.</div>
+    <div class="tc-slider-row"><div class="tc-slider-label">0.1</div><div class="tc-slider-wrap" id="tempSliderWrap"><div class="tc-slider-fill" id="tempSliderFill"></div><div class="tc-slider-thumb" id="tempSliderThumb"></div></div><div class="tc-slider-label">5.0</div><div class="tc-value-display" id="tempValueDisplay">1.00</div></div>
+    <div class="tc-presets"><div class="tc-preset" data-temp="0.1">Greedy 0.1</div><div class="tc-preset" data-temp="0.5">Focused 0.5</div><div class="tc-preset active" data-temp="1.0">Default 1.0</div><div class="tc-preset" data-temp="2.0">Creative 2.0</div><div class="tc-preset" data-temp="5.0">Uniform 5.0</div></div>
+  </div>
+  <div class="softmax-props rv" data-rv="7">
+    <div class="sp-card sp-1"><div class="sp-icon"><i class="fas fa-check-double"></i></div><div class="sp-title">Always Sums to 1</div><div class="sp-desc">By dividing each e<sup>z<sub>i</sub></sup> by the sum of all e<sup>z<sub>j</sub></sup> values, the output is <strong>guaranteed to sum to exactly 1</strong> — a valid probability distribution.</div></div>
+    <div class="sp-card sp-2"><div class="sp-icon"><i class="fas fa-sort-amount-up"></i></div><div class="sp-title">Preserves Ranking</div><div class="sp-desc">A higher logit always produces a higher probability. The <strong>order is never changed</strong> — softmax only rescales, it never reverses which token is most likely.</div></div>
+    <div class="sp-card sp-3"><div class="sp-icon"><i class="fas fa-expand-arrows-alt"></i></div><div class="sp-title">Exponential Amplification</div><div class="sp-desc">Small differences in logits become <strong>large differences in probabilities</strong>. A logit of 3 vs 1 might become 0.65 vs 0.19 — the gap nearly triples in relative terms.</div></div>
+  </div>
+</div>
+</div>
+</section>
+
+<!-- ═══ FRAME 5: Key Points, Settings & Intuition ═══ -->
+<section class="frame" data-step="4" data-label="KEY POINTS &amp; SETTINGS">
+<div class="frame-inner">
+<div class="sec-title">
+  <div class="step-badge rv" data-rv="0"><i class="fas fa-star"></i> KEY POINTS</div>
+  <h2 class="rv" data-rv="1">Key Points &amp; <span class="grad">Common Settings</span></h2>
+  <p class="rv" data-rv="2">The essential takeaways and the settings that control how predictions become text.</p>
+</div>
+
+<div class="summary-layout">
+
+  <!-- Key Points Card -->
+  <div class="kp-card rv" data-rv="3">
+    <div class="kp-header">
+      <div class="kp-icon"><i class="fas fa-key"></i></div>
+      <div>
+        <div class="kp-label">Takeaways</div>
+        <div class="kp-title">Key Points</div>
+      </div>
+    </div>
+    <ul class="kp-list">
+      <li>
+        <div class="kp-num kp-num-1">1</div>
+        <span>The model assigns a <strong>probability to every token in the vocabulary</strong> — not just the top few. Every possible next word gets a score.</span>
+      </li>
+      <li>
+        <div class="kp-num kp-num-2">2</div>
+        <span>The token with the <strong>highest probability is selected</strong> as the next token (greedy decoding), or sampled according to the distribution.</span>
+      </li>
+      <li>
+        <div class="kp-num kp-num-3">3</div>
+        <span>This process <strong>repeats autoregressively</strong> — each new token is added to the context, and the model predicts the next one, building longer sequences step by step.</span>
+      </li>
+      <li>
+        <div class="kp-num kp-num-4">4</div>
+        <span>Settings like <strong class="kp-hl-amber">Temperature</strong>, <strong class="kp-hl-accent">Top-k</strong>, and <strong class="kp-hl-accent">Top-p</strong> control the <strong>randomness and diversity</strong> of the output.</span>
+      </li>
+      <li>
+        <div class="kp-num kp-num-5">5</div>
+        <span><strong>Next token prediction is the core mechanism</strong> behind all LLM text generation — from GPT to Claude, every word is produced this way.</span>
+      </li>
+    </ul>
+  </div>
+
+  <!-- Settings Row -->
+  <div class="settings-row rv" data-rv="4">
+    <!-- Temperature Card -->
+    <div class="sett-card sett-temp">
+      <div class="sett-icon-row">
+        <div class="sett-icon"><i class="fas fa-thermometer-half"></i></div>
+        <div>
+          <div class="sett-label">Setting</div>
+          <div class="sett-title">Temperature</div>
+        </div>
+      </div>
+      <div class="sett-desc">Controls how <strong>random</strong> or <strong>focused</strong> the output is. Applied inside softmax by dividing logits by T before exponentiation.</div>
+      <div class="temp-spectrum">
+        <div class="ts-label-row">
+          <span class="ts-label ts-focused"><i class="fas fa-bullseye" style="font-size:8px;margin-right:4px"></i> Focused</span>
+          <span class="ts-label ts-random"><i class="fas fa-random" style="font-size:8px;margin-right:4px"></i> Random</span>
+        </div>
+        <div class="ts-bar"></div>
+        <div class="ts-endpoints">
+          <div class="ts-ep ts-ep-low"><i class="fas fa-minus-circle"></i> <strong>Low T</strong> = deterministic</div>
+          <div class="ts-ep ts-ep-high"><i class="fas fa-plus-circle"></i> <strong>High T</strong> = creative</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top-k / Top-p Card -->
+    <div class="sett-card sett-topk">
+      <div class="sett-icon-row">
+        <div class="sett-icon"><i class="fas fa-filter"></i></div>
+        <div>
+          <div class="sett-label">Setting</div>
+          <div class="sett-title">Top-k / Top-p</div>
+        </div>
+      </div>
+      <div class="sett-desc">Limits the choices to only the <strong>top most likely tokens</strong>. Prevents the model from selecting very unlikely tokens.</div>
+      <div class="funnel-visual">
+        <div class="funnel-label">Filtering pipeline</div>
+        <div class="funnel-stages">
+          <div class="funnel-stage"><div class="funnel-bar fb-all">All vocab tokens (50,000+)</div></div>
+          <div class="funnel-arrow"><i class="fas fa-chevron-down"></i></div>
+          <div class="funnel-stage"><div class="funnel-bar fb-topk">Top-k: keep only top k tokens</div></div>
+          <div class="funnel-arrow"><i class="fas fa-chevron-down"></i></div>
+          <div class="funnel-stage"><div class="funnel-bar fb-topp">Top-p: keep tokens with cumulative p</div></div>
+        </div>
+        <div class="funnel-note"><strong>Top-k = 50</strong> means only the 50 highest-probability tokens are considered. <strong>Top-p = 0.9</strong> means keep the smallest set whose probabilities sum to ≥ 0.9.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Row: Intuition + What Comes Next -->
+  <div class="bottom-row rv" data-rv="5">
+    <!-- Intuition -->
+    <div class="intuition-card">
+      <div class="int-header">
+        <div class="int-icon"><i class="fas fa-lightbulb"></i></div>
+        <div>
+          <div class="int-label">Intuition</div>
+          <div class="int-title">A Highly Skilled Word-Guesser</div>
+        </div>
+      </div>
+      <div class="int-desc">Think of the model as a <strong>highly skilled word-guesser</strong>. It looks at the context and guesses the next word, then the next, building a sentence one word at a time — just like a word game.</div>
+      <div class="guess-flow">
+        <div class="gf-label">Sequential guessing</div>
+        <div class="gf-token gf-context">Explain photosynthesis for a</div>
+        <div class="gf-arrow"><i class="fas fa-long-arrow-alt-right"></i></div>
+        <div class="gf-token gf-guess" data-gnum="1">is</div>
+        <div class="gf-arrow"><i class="fas fa-long-arrow-alt-right"></i></div>
+        <div class="gf-token gf-guess" data-gnum="2">the</div>
+        <div class="gf-arrow"><i class="fas fa-long-arrow-alt-right"></i></div>
+        <div class="gf-token gf-guess" data-gnum="3">process</div>
+        <div class="gf-arrow"><i class="fas fa-long-arrow-alt-right"></i></div>
+        <div class="gf-ellipsis">…</div>
+      </div>
+    </div>
+
+    <!-- What Comes Next -->
+    <div class="next-card">
+      <div class="nxt-header">
+        <div class="nxt-icon"><i class="fas fa-rocket"></i></div>
+        <div>
+          <div class="nxt-label">Looking Ahead</div>
+          <div class="nxt-title">What Comes Next?</div>
+        </div>
+      </div>
+      <div class="nxt-desc">After predicting one token, the model <strong>repeats the process</strong> to generate full text. The next step explores this <strong>autoregressive generation loop</strong> in detail.</div>
+      <div class="nxt-teaser">
+        <div class="nxt-teaser-icon" style="color:var(--pink)"><i class="fas fa-rocket"></i></div>
+        <div class="nxt-teaser-step">Next Step</div>
+        <div class="nxt-teaser-title">Step 7: Text Generation</div>
+        <div class="nxt-teaser-sub">Autoregressive Flow — how single predictions become complete paragraphs</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</div>
+</section>
+
+</main>
+
+<div class="nav-bar nav-show" id="navBar">
+  <button class="nav-btn" id="navPrev" disabled aria-label="Previous"><i class="fas fa-chevron-left"></i></button>
+  <button class="nav-btn" id="navNext" aria-label="Next"><i class="fas fa-chevron-right"></i></button>
+  <div style="width:6px"></div>
+  <button class="nav-dot active" data-goto="0"></button>
+  <button class="nav-dot" data-goto="1"></button>
+  <button class="nav-dot" data-goto="2"></button>
+  <button class="nav-dot" data-goto="3"></button>
+  <button class="nav-dot" data-goto="4"></button>
+</div>
+<div class="step-counter nav-show" id="stepCounter"><span class="current" id="counterCurrent">01</span> / <span id="counterTotal">05</span></div>
+</div>
+
+<script>
+/* Background particles */
+(function(){var c=document.getElementById('bgCanvas'),ctx=c.getContext('2d');var w,h,pts=[];function resize(){w=c.width=innerWidth;h=c.height=innerHeight}resize();addEventListener('resize',resize);for(var i=0;i<60;i++)pts.push({x:Math.random()*2e3,y:Math.random()*2e3,r:Math.random()*1.2+.3,vx:(Math.random()-.5)*.12,vy:(Math.random()-.5)*.12,a:Math.random()*.06+.01,clr:Math.random()>.5?'0,229,255':'188,19,254'});function draw(){ctx.clearRect(0,0,w,h);for(var i=0;i<pts.length;i++){var p=pts[i];p.x+=p.vx;p.y+=p.vy;if(p.x<0)p.x=w;if(p.x>w)p.x=0;if(p.y<0)p.y=h;if(p.y>h)p.y=0;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle='rgba('+p.clr+','+p.a+')';ctx.fill()}requestAnimationFrame(draw)}draw()})();
+
+/* Probability Chart 1 (Frame 1) */
+(function(){var cont=document.getElementById('probChart1');if(!cont)return;var data=[{token:'learning',prob:.42,level:'top'},{token:'model',prob:.18,level:'high'},{token:'intelligence',prob:.11,level:'mid'},{token:'processing',prob:.07,level:'mid'},{token:'the',prob:.04,level:'low'},{token:'other',prob:.02,level:'low'}];data.forEach(function(d){var row=document.createElement('div');row.className='pc-row';var tk=document.createElement('div');tk.className='pc-token pc-token-'+d.level;tk.textContent=d.token;var track=document.createElement('div');track.className='pc-track';var bar=document.createElement('div');bar.className='pc-bar pc-bar-'+d.level;bar.style.width='0%';bar.dataset.target=String(d.prob*100);track.appendChild(bar);var val=document.createElement('div');val.className='pc-value pc-value-'+d.level;val.textContent=d.prob.toFixed(2);row.appendChild(tk);row.appendChild(track);row.appendChild(val);cont.appendChild(row)})})();
+
+/* Flow Matrix (Frame 2) */
+(function(){var cont=document.getElementById('flowMatrix1');if(!cont)return;var vals=[[0.12,-0.34,0.56,0.78,-0.23,0.91],[0.45,0.67,-0.12,0.33,-0.89,0.14],[-0.56,0.23,0.78,-0.45,0.67,-0.12],[0.23,-0.41,0.87,0.12,-0.34,-0.55]];var labels=['I','love','machine','learn'];vals.forEach(function(row,i){var r=document.createElement('div');r.className='fv-matrix-row';var lbl=document.createElement('div');lbl.style.cssText='width:40px;display:flex;align-items:center;justify-content:center;font-family:"JetBrains Mono",monospace;font-size:8px;color:'+(i===3?'var(--green)':'var(--accent)')+';font-weight:600;opacity:'+(i===3?1:.5);lbl.textContent=labels[i];r.appendChild(lbl);row.forEach(function(v){var c=document.createElement('div');c.className='fv-cell';c.style.width='42px';var a=Math.abs(v);if(i===3){c.style.background='rgba(0,255,157,'+(a*.5)+')';c.style.color='rgba(255,255,255,.8)'}else{c.style.background='rgba(0,229,255,'+(a*.35)+')';c.style.color='rgba(255,255,255,.5)'}c.textContent=v.toFixed(2);r.appendChild(c)});cont.appendChild(r)})})();
+
+/* Flow Logits (Frame 2) */
+(function(){var cont=document.getElementById('flowLogits');if(!cont)return;var data=[{token:'learning',val:3.42},{token:'model',val:1.87},{token:'the',val:0.56},{token:'intelligence',val:-0.23},{token:'shop',val:-1.89}];data.forEach(function(d){var row=document.createElement('div');row.className='fv-logit-row';var tk=document.createElement('div');tk.className='fv-logit-token';tk.style.color=d.val>1?'var(--accent2)':'var(--muted)';tk.textContent=d.token;var track=document.createElement('div');track.className='fv-logit-track';var bar=document.createElement('div');bar.className='fv-logit-bar';bar.style.width=Math.max(5,((d.val+2)/5.5)*100)+'%';bar.style.background=d.val>1?'linear-gradient(90deg,var(--accent2),rgba(188,19,254,.5))':d.val>0?'linear-gradient(90deg,rgba(188,19,254,.3),rgba(188,19,254,.15))':'linear-gradient(90deg,rgba(188,19,254,.1),rgba(188,19,254,.05))';track.appendChild(bar);var val=document.createElement('div');val.className='fv-logit-val';val.style.color=d.val>1?'var(--accent2)':'var(--muted)';val.textContent=d.val.toFixed(2);row.appendChild(tk);row.appendChild(track);row.appendChild(val);cont.appendChild(row)})})();
+
+/* Flow Probs (Frame 2) */
+(function(){var cont=document.getElementById('flowProbs');if(!cont)return;var data=[{token:'learning',val:0.352},{token:'model',val:0.195},{token:'the',val:0.083},{token:'intelligence',val:0.041},{token:'shop',val:0.001}];data.forEach(function(d){var row=document.createElement('div');row.className='fv-prob-row';var tk=document.createElement('div');tk.className='fv-prob-token';tk.style.color=d.val>.2?'var(--amber)':'var(--muted)';tk.textContent=d.token;var track=document.createElement('div');track.className='fv-prob-track';var bar=document.createElement('div');bar.className='fv-prob-bar';bar.style.width=Math.max(3,d.val*100)+'%';bar.style.background=d.val>.2?'linear-gradient(90deg,var(--amber),rgba(251,191,36,.5))':d.val>.05?'linear-gradient(90deg,rgba(251,191,36,.3),rgba(251,191,36,.15))':'linear-gradient(90deg,rgba(251,191,36,.1),rgba(251,191,36,.05))';track.appendChild(bar);var val=document.createElement('div');val.className='fv-prob-val';val.style.color=d.val>.2?'var(--amber)':'var(--muted)';val.textContent=d.val.toFixed(3);row.appendChild(tk);row.appendChild(track);row.appendChild(val);cont.appendChild(row)})})();
+
+/* ─── Frame 4: Softmax Interactive ─── */
+var softmaxData=[{token:'is',logit:3.2},{token:'process',logit:1.1},{token:'vital',logit:0.4},{token:'the',logit:-0.5},{token:'cat',logit:-2.3}];var currentTemp=1.0;
+function computeSoftmax(logits,temp){var t=Math.max(.01,temp);var scaled=logits.map(function(z){return z/t});var maxS=Math.max.apply(null,scaled);var exps=scaled.map(function(s){return Math.exp(s-maxS)});var sumE=exps.reduce(function(a,b){return a+b},0);return exps.map(function(e){return e/sumE})}
+function getRankClass(i){if(i===0)return'stf-row-top';if(i===1)return'stf-row-high';if(i===2)return'stf-row-mid';return'stf-row-low'}
+function getLogitBarGrad(logit,maxLogit){var ratio=Math.max(.05,(logit+3)/(maxLogit+3));if(ratio>.7)return'linear-gradient(90deg, var(--amber), rgba(251,191,36,.5))';if(ratio>.4)return'linear-gradient(90deg, rgba(251,191,36,.4), rgba(251,191,36,.2))';if(ratio>.2)return'linear-gradient(90deg, rgba(251,191,36,.2), rgba(251,191,36,.08))';return'linear-gradient(90deg, rgba(251,191,36,.08), rgba(251,191,36,.03))'}
+function getProbBarGrad(prob){if(prob>.3)return'linear-gradient(90deg, var(--green), rgba(0,255,157,.5))';if(prob>.1)return'linear-gradient(90deg, rgba(0,255,157,.4), rgba(0,255,157,.2))';if(prob>.03)return'linear-gradient(90deg, rgba(0,255,157,.2), rgba(0,255,157,.08))';return'linear-gradient(90deg, rgba(0,255,157,.08), rgba(0,255,157,.03))'}
+function getExpzBarGrad(ratio){if(ratio>.6)return'linear-gradient(90deg, var(--accent2), rgba(188,19,254,.5))';if(ratio>.25)return'linear-gradient(90deg, rgba(188,19,254,.4), rgba(188,19,254,.2))';if(ratio>.08)return'linear-gradient(90deg, rgba(188,19,254,.2), rgba(188,19,254,.08))';return'linear-gradient(90deg, rgba(188,19,254,.08), rgba(188,19,254,.03))'}
+function renderSoftmax(temp){var logits=softmaxData.map(function(d){return d.logit});var probs=computeSoftmax(logits,temp);var maxLogit=Math.max.apply(null,logits);var t=Math.max(.01,temp);var scaled=logits.map(function(z){return z/t});var maxS=Math.max.apply(null,scaled);var exps=scaled.map(function(s){return Math.exp(s-maxS)});var sumE=exps.reduce(function(a,b){return a+b},0);var maxExp=Math.max.apply(null,exps);
+var logitCont=document.getElementById('stfLogitRows');logitCont.innerHTML='';softmaxData.forEach(function(d,i){var row=document.createElement('div');row.className='stf-row '+getRankClass(i);var barW=Math.max(5,((d.logit+3)/(maxLogit+3))*100);row.innerHTML='<div class="stf-token">'+d.token+'</div><div class="stf-bar-wrap"><div class="stf-bar" style="width:'+barW+'%;background:'+getLogitBarGrad(d.logit,maxLogit)+'"></div></div><div class="stf-val">'+d.logit.toFixed(1)+'</div>';logitCont.appendChild(row)});
+var expzCont=document.getElementById('stfExpzRows');expzCont.innerHTML='';exps.forEach(function(e,i){var row=document.createElement('div');row.className='stf-row '+getRankClass(i);var ratio=maxExp>0?e/maxExp:0;var barW=Math.max(3,ratio*100);var displayVal=e>=1000?e.toFixed(0):e>=10?e.toFixed(1):e.toFixed(3);row.innerHTML='<div class="stf-token">'+softmaxData[i].token+'</div><div class="stf-bar-wrap"><div class="stf-bar" style="width:'+barW+'%;background:'+getExpzBarGrad(ratio)+'"></div></div><div class="stf-val">'+displayVal+'</div>';expzCont.appendChild(row)});
+var probCont=document.getElementById('stfProbRows');probCont.innerHTML='';probs.forEach(function(p,i){var row=document.createElement('div');row.className='stf-row '+getRankClass(i);var barW=Math.max(2,p*100);row.innerHTML='<div class="stf-token">'+softmaxData[i].token+'</div><div class="stf-bar-wrap"><div class="stf-bar" style="width:'+barW+'%;background:'+getProbBarGrad(p)+'"></div></div><div class="stf-val">'+p.toFixed(3)+'</div>';probCont.appendChild(row)});
+var sumVal=probs.reduce(function(a,b){return a+b},0);document.getElementById('sumValue').textContent=sumVal.toFixed(3)}
+renderSoftmax(1.0);
+
+/* Temperature slider */
+(function(){var wrap=document.getElementById('tempSliderWrap');var fill=document.getElementById('tempSliderFill');var thumb=document.getElementById('tempSliderThumb');var display=document.getElementById('tempValueDisplay');var badge=document.getElementById('tempBadge');var presets=document.querySelectorAll('.tc-preset');var dragging=false;var minT=.1,maxT=5;
+function setTemp(t){t=Math.max(minT,Math.min(maxT,t));currentTemp=t;var ratio=(t-minT)/(maxT-minT);fill.style.width=(ratio*100)+'%';thumb.style.left=(ratio*100)+'%';display.textContent=t.toFixed(2);badge.textContent='T = '+t.toFixed(2);renderSoftmax(t);presets.forEach(function(p){var pt=parseFloat(p.dataset.temp);p.classList.toggle('active',Math.abs(pt-t)<.05)});if(t<.5){badge.style.background='var(--red-dim)';badge.style.color='var(--red)';badge.style.borderColor='var(--red-border)'}else if(t<1.5){badge.style.background='var(--accent-dim)';badge.style.color='var(--accent)';badge.style.borderColor='var(--accent-border)'}else if(t<3){badge.style.background='var(--amber-dim)';badge.style.color='var(--amber)';badge.style.borderColor='var(--amber-border)'}else{badge.style.background='var(--orange-dim)';badge.style.color='var(--orange)';badge.style.borderColor='var(--orange-border)'}}
+function handleSlider(e){var rect=wrap.getBoundingClientRect();var x=(e.touches?e.touches[0].clientX:e.clientX)-rect.left;var ratio=Math.max(0,Math.min(1,x/rect.width));var t=minT+ratio*(maxT-minT);setTemp(t)}
+wrap.addEventListener('mousedown',function(e){dragging=true;handleSlider(e)});document.addEventListener('mousemove',function(e){if(dragging)handleSlider(e)});document.addEventListener('mouseup',function(){dragging=false});wrap.addEventListener('touchstart',function(e){dragging=true;handleSlider(e);e.preventDefault()},{passive:false});document.addEventListener('touchmove',function(e){if(dragging)handleSlider(e)});document.addEventListener('touchend',function(){dragging=false});
+presets.forEach(function(p){p.addEventListener('click',function(){setTemp(parseFloat(p.dataset.temp))})});setTemp(1)})();
+
+/* Animate probability bars when frame becomes active */
+var probObs=new MutationObserver(function(mutations){mutations.forEach(function(m){if(m.type==='attributes'&&m.attributeName==='class'){var frame=m.target;if(frame.classList.contains('active')){setTimeout(function(){frame.querySelectorAll('.pc-bar').forEach(function(b){b.style.width=b.dataset.target+'%'})},400);if(frame.dataset.step==='3'){setTimeout(function(){renderSoftmax(currentTemp)},300)}}else{frame.querySelectorAll('.pc-bar').forEach(function(b){b.style.width='0%'})}}})});
+document.querySelectorAll('.frame').forEach(function(f){probObs.observe(f,{attributes:true})});
+
+/* Navigation */
+var navBar=document.getElementById('navBar'),stepCounter=document.getElementById('stepCounter'),stageEl=document.getElementById('stage');
+var counterCurrent=document.getElementById('counterCurrent'),counterTotal=document.getElementById('counterTotal');
+var topbarStep=document.getElementById('topbarStep');
+var frames=document.querySelectorAll('.frame'),dots=document.querySelectorAll('.nav-dot');
+var prevBtn=document.getElementById('navPrev'),nextBtn=document.getElementById('navNext');
+var curStep=0,totalSteps=frames.length,transitioning=false;
+counterTotal.textContent=String(totalSteps).padStart(2,'0');
+
+var navHideTO;
+function showNav(){clearTimeout(navHideTO);navBar.classList.add('nav-show');stepCounter.classList.add('nav-show')}
+function schedHide(){navHideTO=setTimeout(function(){navBar.classList.remove('nav-show');stepCounter.classList.remove('nav-show')},700)}
+stageEl.addEventListener('mousemove',function(e){if(innerHeight-e.clientY<90)showNav();else schedHide()});
+navBar.addEventListener('mouseenter',showNav);navBar.addEventListener('mouseleave',schedHide);
+stepCounter.addEventListener('mouseenter',showNav);stepCounter.addEventListener('mouseleave',schedHide);
+
+function goToStep(idx,revealAll){
+  if(transitioning||idx===curStep||idx<0||idx>=totalSteps)return;transitioning=true;
+  var oldF=frames[curStep],newF=frames[idx],fwd=idx>curStep;
+  oldF.querySelectorAll('.rv.revealed').forEach(function(el){el.classList.remove('revealed')});oldF.classList.remove('active');
+  newF.style.transition='none';newF.style.opacity='0';newF.style.transform=fwd?'translateX(80px)':'translateX(-80px)';
+  void newF.offsetHeight;newF.style.transition='';newF.style.opacity='';newF.style.transform='';newF.classList.add('active');
+  if(revealAll||!fwd){setTimeout(function(){newF.querySelectorAll('.rv').forEach(function(el){el.classList.add('revealed')});transitioning=false},300)}
+  else{setTimeout(function(){revealNext();transitioning=false},300)}
+  curStep=idx;updateNav();
+}
+function revealNext(){var frame=frames[curStep];var rvEls=Array.from(frame.querySelectorAll('.rv:not(.revealed)'));rvEls.sort(function(a,b){return parseInt(a.dataset.rv||0)-parseInt(b.dataset.rv||0)});if(rvEls.length>0){rvEls[0].classList.add('revealed');return true}return false}
+function updateNav(){dots.forEach(function(d,i){d.classList.toggle('active',i===curStep)});prevBtn.disabled=curStep===0;nextBtn.disabled=curStep===totalSteps-1&&frames[curStep].querySelectorAll('.rv:not(.revealed)').length===0;topbarStep.textContent=frames[curStep].dataset.label||'';counterCurrent.textContent=String(curStep+1).padStart(2,'0')}
+nextBtn.addEventListener('click',function(){if(!revealNext())goToStep(curStep+1);updateNav()});
+prevBtn.addEventListener('click',function(){goToStep(curStep-1)});
+dots.forEach(function(d){d.addEventListener('click',function(){goToStep(parseInt(d.dataset.goto),parseInt(d.dataset.goto)<curStep)})});
+addEventListener('keydown',function(e){if(e.key==='ArrowRight'||e.key==='ArrowDown'){if(!revealNext())goToStep(curStep+1);updateNav()}if(e.key==='ArrowLeft'||e.key==='ArrowUp')goToStep(curStep-1)});
+window.addEventListener('load',function(){var frame0rv=Array.from(frames[0].querySelectorAll('.rv'));frame0rv.sort(function(a,b){return parseInt(a.dataset.rv||0)-parseInt(b.dataset.rv||0)});frame0rv.forEach(function(el,i){setTimeout(function(){el.classList.add('revealed')},250+i*160)});setTimeout(function(){frames[0].querySelectorAll('.pc-bar').forEach(function(b){b.style.width=b.dataset.target+'%'})},600)});
+</script>
+</body>
+</html>
